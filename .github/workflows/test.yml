@@ -36,6 +36,7 @@ jobs:
           node demo/test-codex.cjs
           node demo/test-games.cjs
           node demo/test-cross.cjs
+          node demo/test-study.cjs
           node demo/test-modules.cjs
           node demo/codes/civil-code/test_pack.cjs
           node demo/codes/cyber-law/test_pack.cjs

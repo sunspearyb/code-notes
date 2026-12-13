@@ -35,7 +35,7 @@
 .basis{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:0 6px}
 .basis .text-btn{padding:0;font-size:13px}
 .law-content{padding:22px 36px 30px}
-.reading-paper .law-text{font-size:calc(20px * var(--law-scale))}
+.reading-paper .law-text,.settings-card .prefs-sample.law-text{font-size:calc(20px * var(--law-scale))}
 .law-content .law-text p,.outline-paragraph .law-text,.revision-quiet .law-text p,.original-fold .law-text p{text-indent:2em}
 .law-text.has-clauses{padding-left:64px}
 .law-text [data-clause]{position:relative}
@@ -355,7 +355,7 @@ p.note-question{font-size:14px}
 /* Wider screens */
 @media(min-width:1600px){
   .reader-grid{grid-template-columns:minmax(0,1fr) 380px;gap:36px}
-  .reading-paper .law-text{font-size:calc(21px * var(--law-scale))}
+  .reading-paper .law-text,.settings-card .prefs-sample.law-text{font-size:calc(21px * var(--law-scale))}
 }
 @media(max-width:1180px){
   .reader-grid{grid-template-columns:minmax(0,1fr) 300px;gap:22px}
@@ -388,7 +388,7 @@ p.note-question{font-size:14px}
   .reader-tools{padding:10px 18px}
   .version-status{padding:12px 18px 0}
   .law-content{padding:16px 18px 22px}
-  .reading-paper .law-text{font-size:calc(18px * var(--law-scale));line-height:1.95}
+  .reading-paper .law-text,.settings-card .prefs-sample.law-text{font-size:calc(18px * var(--law-scale));line-height:1.95}
   .law-text.has-clauses{padding-left:0}
   .law-text [data-clause]{padding-top:20px}
   .law-text [data-clause]::before{left:0;top:0;width:auto;text-align:left}
@@ -687,7 +687,6 @@ dialog.wide{width:min(1180px,calc(100vw - 32px))}
 .theme-swatch.light{background:linear-gradient(135deg,#faf8f0 50%,#8b3652 50%)}
 .theme-swatch.dark{background:linear-gradient(135deg,#1b1618 50%,#dc93ab 50%)}
 .theme-swatch.auto{background:linear-gradient(90deg,#faf8f0 50%,#1b1618 50%)}
-.theme-swatch.green{background:linear-gradient(135deg,#f6f4ee 50%,#1f4a3d 50%)}
 .prefs-sample{padding:12px 16px;border-radius:var(--radius-sm);background:var(--paper-tint);border:1px solid var(--line);text-indent:2em}
 .settings-switch,.settings-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
 .settings-row{cursor:default}
@@ -824,3 +823,20 @@ kbd{display:inline-block;padding:1px 7px;border:1px solid var(--line-strong);bor
 .outline-title .gist-source{margin-left:4px}
 .link-card.cross{border-left:3px solid var(--gold-line)}
 .cross-quote{font:15px/1.7 var(--serif);color:var(--ink-2)}
+
+.tarot-options{border-top:1px solid var(--line);padding-top:16px}
+.tarot-options .settings-choices button{padding:10px 12px;border-radius:9px;white-space:normal}
+.tarot-example,.tarot-deck article{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:18px}
+.tarot-example{padding:16px;background:var(--sunken);border:1px solid var(--line);border-radius:12px;margin:16px 0}
+.tarot-example .tarot-card.picture,.tarot-deck .tarot-card.picture{width:100%;max-width:150px;margin:auto}
+.tarot-example small{display:block;font-size:12px;color:var(--muted);margin-top:14px}
+.tarot-example p{font:500 16px/1.65 var(--serif);color:var(--ink);margin:6px 0}
+.tarot-deck header{flex-wrap:wrap}
+.tarot-deck .tarot-card figcaption,.tarot-example .tarot-card figcaption{white-space:normal;letter-spacing:0}
+.tarot-deck .tarot-card,.tarot-example .tarot-card{animation:none}
+.tarot-panel .tarot-card.picture{max-width:100%}
+@media(max-width:540px){
+ .tarot-example,.tarot-deck article{grid-template-columns:1fr;gap:12px}
+ .tarot-example .tarot-card.picture,.tarot-deck .tarot-card.picture{width:126px}
+ .tarot-options .settings-choices{display:grid;grid-template-columns:1fr;width:100%}
+}

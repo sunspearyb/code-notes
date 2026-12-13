@@ -18,8 +18,11 @@ All five collections share reading, note-taking, search and export features. Ame
 - **Constitutional statutes (宪法相关法)** — the 56 statutes classified as constitutional statutes by the Legislative Affairs Commission, linked to the National Laws and Regulations Database; the words in the Constitution that leave a matter to law ("as provided by law") are underlined and clickable.
 - **Faquan analysis (法权分析)** — an optional framework, offered as one school of thought rather than the mainstream, for analysing the rights and powers in a provision step by step.
 - **My notes** — sort by article or by date; a list of items still to be checked; a review of which interpretation methods your notes use.
-- **Export and sync** — export JSON and Markdown. The desktop folder edition can sync through a cloud folder. Conflicting edits to the same note keep the later version, with the earlier one in its history; deletions also take part in merging.
-- **Optional tarot study cards** — enable them under Settings → Reading. Each card provides a study question and an explanation; answers become ordinary notes. Off by default.
+- **Study notes** can cover a chapter, a section, or a custom group of provisions. On Android, preview one note and send the text through the system share sheet.
+- **Word and PDF layout** can be set in Settings or in the export dialog. Both formats use the same options for fonts, spacing, indents, headings and page layout. PDF uses local substitutes when fonts are unavailable.
+- **Feedback** in Settings opens your email app or lets you copy codesnote@163.com. You decide what to include and when to send.
+- **Export and sync** — select provisions or chapters for Word, PDF or Markdown reading copies with notes tied to the corresponding legal text. Keep JSON for restore and migration. The desktop folder edition can sync through a cloud folder. Conflicting edits to the same note keep the later version, with the earlier one in its history; deletions also take part in merging.
+- **Daily review** — choose a daily target in Settings. Each code and year has its own queue. Compare similar provisions side by side.
 - **Local assistant access** — choose vault (default), read-only or collaboration separately for each code, and hide individual notes. The desktop folder edition provides MCP access; proposed notes require review.
 - **Links across codes** — in close reading, open “关联” → “建立关联”, choose a code, then find a provision by number or heading and optionally select words or concepts. Available in the native apps, web edition and desktop folder edition. For offline web use, download the other code’s page first. Browsers may block access when opening a single HTML file directly. The old tab in related reading has been removed; existing records remain available.
 - **Criminal Law amendments and offence names** — amendment labels open the relevant source item. Official offence-name headings carry a source marker; other headings are drafts.
@@ -39,15 +42,16 @@ The software is built on six principles, which matter as much as the methods of 
 
 ### Choose an edition
 
-The editions built for 1.0.0 hold the Constitution, Civil Code, Cyber Law, Legislation Law and Criminal Law; notes stay on your own device. Download from the [latest release](https://github.com/sunspearyb/code-notes/releases/latest) (Assets). Step-by-step instructions in Chinese: [各终端安装说明](各终端安装说明.md).
+[Changes in 1.1.0](CHANGELOG.md) · [Latest release](https://github.com/sunspearyb/code-notes/releases/latest) · [Installation guide in Chinese](各终端安装说明.md). Back up each code before upgrading. Include any attachments.
 
 | Device | Recommended | File |
 |---|---|---|
-| Mac | Mac app | `fadian-notes-mac-TAG.dmg` |
-| Windows | Windows app | `fadian-notes-windows-setup-TAG.exe` (no install: `-portable-`) |
-| Android | Android app (built by the maintainer), or mobile web | `fadian-notes-android-TAG.apk` |
+| Mac | Unzip and move the app into Applications | `fadian-notes-mac-1.1.0.zip` |
+| Windows | Windows app | `fadian-notes-windows-setup-1.1.0.exe` (no install: `-portable-`) |
+| Android | Android 7 or later, all five codes included | `fadian-notes-android-1.1.0.apk` |
+| Offline desktop use | Unzip and open the HTML file | `fadian-notes-offline-1.1.0.zip` |
 | iPhone, iPad, HarmonyOS 5+ | Mobile web edition | links below |
-| Uploading sources, local AI assistants | Desktop folder edition | `fadian-notes-pc-mac-TAG.zip` |
+| Uploading sources, local AI assistants | Desktop folder edition | `fadian-notes-pc-mac-1.1.0.zip` |
 
 The Mac and Windows apps are one app for all five codes: switch with the ▾ beside the code's name at the top left. Each code keeps its own notes. The apps are not signed with paid certificates, so macOS and Windows ask once before the first launch.
 
@@ -63,7 +67,7 @@ Open in Safari (iPhone, iPad) or Chrome (Android) and add to the home screen. Wo
 
 #### Self-hosting
 
-The web deployment ZIP in each release (`fadian-notes-web-TAG.zip`) is for website maintainers deploying to their own HTTPS site. It includes HTML, icons, an app manifest and an offline service worker. It is not a mobile installer and ordinary users do not need it. To deploy all five collections, follow the repository's Pages workflow to build each data pack.
+The web deployment ZIP in each release (`fadian-notes-web-1.1.0.zip`) is for website maintainers deploying to their own HTTPS site. It includes HTML, icons, an app manifest and an offline service worker. It is not a mobile installer and ordinary users do not need it. To deploy all five collections, follow the repository's Pages workflow to build each data pack.
 
 ### Around the Constitution
 
@@ -71,9 +75,9 @@ The web deployment ZIP in each release (`fadian-notes-web-TAG.zip`) is for websi
 - Source, provenance and licensing of the constitutional text, amendments and filing-review documents are set out in [LICENSE-内容.md](LICENSE-内容.md) (Chinese).
 - The four methods of interpretation are the ones commonly listed in Chinese legal scholarship; comparative interpretation and 法权分析 are optional, each with its own sources and its own critics. Which to use is the reader's decision.
 
-### Version 1.0.0
+### Version 1.1.0
 
-This release starts the `MAJOR.MINOR.PATCH` numbering convention; its GitHub tag is `v1.0.0`. Previous date-based releases remain available. Each self-contained page is about 4–8 MB, including fonts, card images and historical text.
+The offline edition bundles all five codes in one HTML file. The hosted edition needs an initial connection to cache the pages. [Read the release notes in Chinese](CHANGELOG.md).
 
 Back up each code before upgrading. The maintainer builds the Android APK with the original signing key. Export a JSON backup before installing the update over the existing app; do not uninstall, as that removes notes. Update all devices used for syncing: 20261030-r4 and older versions do not understand deletion records and may show deleted notes again.
 

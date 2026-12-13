@@ -40,7 +40,7 @@ def render_help(source):
     return '''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>本地助手接入 · 法典笔记</title>
+<title>本地AI助手接入 · 法典笔记</title>
 <style>
 :root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#faf8f0;color:#2b2426;font:16px/1.9 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif}
 main{max-width:820px;margin:48px auto;padding:40px 52px;background:#fffefa;border:1px solid #ebe3d6;border-radius:12px;box-shadow:0 1px 2px rgb(31 42 38/.04),0 6px 20px rgb(31 42 38/.05)}
@@ -51,6 +51,6 @@ footer{margin-top:36px;padding-top:18px;border-top:1px solid #ebe3d6;font-size:1
 @media(max-width:640px){main{margin:0;padding:24px 18px;border:0;border-radius:0}h1{font-size:24px}}
 </style></head><body><main><nav><a href="./法典笔记.html">返回法典笔记</a></nav>
 ''' + '\n'.join(blocks) + '''
-<footer>本页与提供给助手的 Markdown 说明使用同一份原文。<a href="./本地助手接入.md" download>下载 Markdown 原文</a></footer>
+<footer>本页与提供给AI助手的 Markdown 说明使用同一份原文。<a href="./本地助手接入.md" download>下载 Markdown 原文</a></footer>
 </main></body></html>
 '''

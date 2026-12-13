@@ -19,7 +19,7 @@ const source=read('src/statutes.js'),app=read('src/app.js');
 const browserCode=app.slice(app.indexOf('function cnValue('),app.indexOf('// Accepts “33”'))+'\n'+source.slice(source.indexOf('function codeHref('),source.indexOf('function crossButton('));
 function browser(name,options={}){
   const DATA=books[name],calls=new Map(),storage=new Map(own.codes.map(c=>[books[c.name].edition.storageKey,JSON.stringify(states[c.name])]));
-  const context=vm.createContext({DATA,CODEX:DATA.codex,state:states[name],URL,service:{connected:false},
+  const context=vm.createContext({OfflineShelf:null,DATA,CODEX:DATA.codex,state:states[name],URL,service:{connected:false},
     location:{href:'https://test.invalid/'+own.codes.find(c=>c.name===name).page},document:{querySelector(){return null;}},serviceFreeEdition(){return '';},
     localStorage:{getItem:key=>storage.get(key)||null},
     DOMParser:class{parseFromString(html){return {querySelector(){const match=html.match(/<script id="content-data" type="application\/json">([\s\S]*?)<\/script>/);return match?{textContent:match[1]}:null;}};}},

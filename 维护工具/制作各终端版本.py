@@ -79,25 +79,59 @@ class Pack:
         self.android = 'cn.fadian.notes' if self.default else f'cn.fadian.notes.{slug}'
         self.windows = 'FadianNotes' if self.default else f'FadianNotes-{slug}'
         self.exe = '法典笔记' if self.default else f'法典笔记-{self.short}'
-REGISTER = '''<script>if('serviceWorker' in navigator&&isSecureContext)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+REGISTER = '''<script>
+if('serviceWorker' in navigator && isSecureContext && location.protocol!=='file:'){
+  addEventListener('load',async()=>{
+    try{
+      const scope=new URL('@BASE@',location.href);
+      const registration=await navigator.serviceWorker.register(new URL('sw.js',scope),{scope:scope.href});
+      await navigator.serviceWorker.ready;
+      const cached=await caches.open('fadian-books-'+encodeURIComponent(scope.pathname)+'-@TAG@');
+      const routes=JSON.parse(document.querySelector('meta[name="fadian-web-routes"]').content);
+      const ready=(await Promise.all(Object.values(routes).map(p=>cached.match(new URL(p,location.href).href)))).every(Boolean);
+      if(ready&&!localStorage.getItem('fadian-offline-@TAG@')){
+        toast('全部内置法典已缓存，可以离线阅读。');
+        localStorage.setItem('fadian-offline-@TAG@','1');
+      }
+    }catch{toast('网页未完成离线缓存。需要断网使用时，请选单文件离线版。');}
+  });
+}
+</script>
 '''
-SERVICE_WORKER = '''// 法典笔记网页版的离线缓存。打开过一次后，不联网也能使用；笔记本身存在浏览器中，不在这里。
-const PREFIX='fadian-@PACK@-',CACHE=PREFIX+'@TAG@';  // caches are shared by every folder of the site
-const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-// The page tries the network first so that updates arrive, but falls back to the cached copy
-// after 6 seconds or when offline; other files come from the cache.
-// Only this folder's own files are handled: other packs live in sub-folders of the same site and
-// have their own service worker.
-const OWN=new Set(FILES.map(f=>new URL(f,self.registration.scope).href));
+# The home worker covers every code, even if the first visit is to a nested book.
+# Legacy per-folder registrations share the same versioned cache. No user data or
+# arbitrary requests are cached. The new worker activates only after a complete install.
+SERVICE_WORKER = '''// 法典笔记 · 先读本地缓存，笔记不在缓存中。
+const BASE=new URL('@BASE@',self.registration.scope);
+const PREFIX='fadian-books-'+encodeURIComponent(BASE.pathname)+'-',CACHE=PREFIX+'@TAG@';
+const BOOKS=@BOOKS@;
+const FILES=['index.html','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png'];
+const OWN=new Set(BOOKS.flatMap(book=>FILES.map(f=>new URL(f,new URL(book,BASE)).href)));
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await cache.addAll([...OWN]);
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  // A legacy subfolder worker must not evict the cache used by the root worker.
+  if(self.registration.scope===BASE.href)
+    for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);
+  await self.clients.claim();
+})()));
 self.addEventListener('fetch',e=>{
-  const r=e.request,url=new URL(r.url);url.search='';url.hash='';
-  if(r.method!=='GET'||!OWN.has(url.href))return;
-  if(r.mode!=='navigate'){e.respondWith(caches.match(r,{ignoreSearch:true}).then(hit=>hit||fetch(r)));return;}
-  const net=fetch(r).then(res=>{if(res.ok){const copy=res.clone();caches.open(CACHE).then(c=>c.put('index.html',copy));}return res;});
-  const late=new Promise(ok=>setTimeout(ok,6000)).then(()=>caches.match('index.html'));
-  e.respondWith(Promise.race([net.catch(()=>caches.match('index.html')),late.then(hit=>hit||net)]));
+  const r=e.request,url=new URL(r.url);
+  if(r.method!=='GET')return;
+  url.search='';url.hash='';
+  if(url.pathname.endsWith('/'))url.pathname+='index.html';
+  if(!OWN.has(url.href))return;
+  e.respondWith((async()=>{
+    const cache=await caches.open(CACHE);
+    const hit=await cache.match(url.href);
+    if(hit)return hit;
+    const response=await fetch(r);
+    if(response.ok)await cache.put(url.href,response.clone());
+    return response;
+  })());
 });
 '''
 
@@ -140,7 +174,7 @@ def make_pc(page, tag, pack=None):
 
 def make_web(page, tag, pack, out=None, layout=None):
     """For GitHub Pages the constitution sits at the site root and other packs in their own folder
-    (e.g. /civil-code/): each folder is a separate installable app with its own offline cache."""
+    (e.g. /civil-code/): each folder has its own manifest; a common worker caches every code."""
     standalone = out is None
     html = page.read_text(encoding='utf-8')
     data = json.loads(re.search(r'<script id="content-data" type="application/json">(.*?)</script>', html, re.S)[1])
@@ -158,9 +192,14 @@ def make_web(page, tag, pack, out=None, layout=None):
     assert html.count('</head>') == 1 and html.count('</body>') == 1
     html = re.sub(r'<title>[^<]*</title>', f'<title>{pack.app}</title>', html, count=1)
     route_meta = '<meta name="fadian-web-routes" content="' + escape(json.dumps(routes, ensure_ascii=False), quote=True) + '">\n'
-    html = html.replace('</head>', route_meta + HEAD.replace('@APP@', pack.app) + '</head>').replace('</body>', REGISTER + '</body>')
+    base = posixpath.relpath('.', own_folder or '.') + '/'
+    book_files = [posixpath.join(c, 'index.html') for c in folders.values()]
+    if not re.fullmatch(r'[0-9A-Za-z._-]+',tag):
+        raise ValueError('网页构建号格式有误')
+    registration=REGISTER.replace('@BASE@',base).replace('@TAG@',tag)
+    html = html.replace('</head>', route_meta + HEAD.replace('@APP@', pack.app) + '</head>').replace('</body>', registration + '</body>')
     (out / 'index.html').write_text(html, encoding='utf-8')
-    (out / 'sw.js').write_text(SERVICE_WORKER.replace('@PACK@', pack.name).replace('@TAG@', tag), encoding='utf-8')
+    (out / 'sw.js').write_text(SERVICE_WORKER.replace('@BASE@', base).replace('@BOOKS@',json.dumps(book_files,ensure_ascii=False)).replace('@TAG@', tag), encoding='utf-8')
     (out / 'manifest.webmanifest').write_text(json.dumps({
         'name': pack.app, 'short_name': pack.short if not pack.default else '法典笔记', 'id': './', 'lang': 'zh-CN', 'start_url': './', 'scope': './',
         'display': 'standalone', 'background_color': '#faf8f0', 'theme_color': '#faf8f0',

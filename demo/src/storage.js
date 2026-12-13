@@ -13,15 +13,16 @@ function mdDate(value){return value?new Date(value).toLocaleString('zh-CN',{hour
 function fullMarkdown(){
   const L=[],order=new Map(M.units.map((u,i)=>[u.id,i])),own=state.notes.filter(n=>!n.example);
   const unitTitle=(id,year)=>{const u=M.get(id);return u?`${label(u,year)}（${year} 年文本）`:id;};
-  const relationsOf=key=>state.materialRelations.filter(r=>key===null?!r.category:r.category===key);
-  L.push('---',`title: 我的法典笔记`,`code: ${CODEX.name}`,`exported: ${now()}`,'format: fadian-notes-markdown 1',`notes: ${own.length}`,`relations: ${state.links.length+state.groupLinks.length+state.materialRelations.length}`,`article-links: ${state.links.length}`,`part-links: ${state.groupLinks.length}`,`material-relations: ${state.materialRelations.length}`,'---','',`# 我的法典笔记 · ${CODEX.name}`,'',`> 由法典笔记导出于 ${mdDate(now())}。这份文件便于阅读、交给助手或迁移到其他笔记软件；要在法典笔记中恢复或合并，请使用 JSON 备份。条文引自 ${M.years.join('、')} 年分年文本。`,'');
+  const study=state.materialRelations.filter(r=>r.studyNote);
+  const relationsOf=key=>state.materialRelations.filter(r=>!r.studyNote&&(key===null?!r.category:r.category===key));
+  L.push('---',`title: 我的法典笔记`,`code: ${CODEX.name}`,`exported: ${now()}`,'format: fadian-notes-markdown 1',`notes: ${own.length+study.length}`,`relations: ${state.links.length+state.groupLinks.length+state.materialRelations.length-study.length}`,`article-links: ${state.links.length}`,`part-links: ${state.groupLinks.length}`,`material-relations: ${state.materialRelations.length}`,'---','',`# 我的法典笔记 · ${CODEX.name}`,'',`> 由法典笔记导出于 ${mdDate(now())}。这份文件便于阅读、交给AI助手或迁移到其他笔记软件；要在法典笔记中恢复或合并，请使用 JSON 备份。条文引自 ${M.years.join('、')} 年分年文本。`,'');
   L.push('## 一、条文笔记','');
   const notes=[...own].sort((a,b)=>(order.get(a.unitId)??0)-(order.get(b.unitId)??0)||a.year-b.year||a.createdAt.localeCompare(b.createdAt));
   let last='';
   for(const n of notes){
     const head=unitTitle(n.unitId,n.year);if(head!==last){L.push(`### ${head}`,'');last=head;}
     L.push(`#### ${n.question||n.text.split('\n')[0].slice(0,40)||'笔记'}`,'');
-    const meta=[n.methods?.length?`解释方法：${M.methodLabels(n.methods).join('、')}`:'',n.anchors?.length?`定位：${anchorSummary(n.anchors)}`:'',n.imported?'来源：讲义笔记':'',n.ai?`智能辅助：${n.ai.model} · ${n.ai.verification==='reviewed'?'已核对':'待核'}`:'',`建立：${mdDate(n.createdAt)}；修改：${mdDate(n.updatedAt)}`].filter(Boolean);
+    const meta=[n.methods?.length?`解释方法：${M.methodLabels(n.methods).join('、')}`:'',n.anchors?.length?`定位：${anchorSummary(n.anchors)}`:'',n.imported?'来源：讲义笔记':'',n.ai?`AI助手：${n.ai.model} · ${n.ai.verification==='reviewed'?'已核对':'待核'}`:'',`建立：${mdDate(n.createdAt)}；修改：${mdDate(n.updatedAt)}`].filter(Boolean);
     L.push(...meta.map(x=>'- '+x),'');
     if(n.quote)L.push(mdQuote(n.quote),'');
     if(n.text)L.push(n.text,'');
@@ -37,12 +38,21 @@ function fullMarkdown(){
     for(const r of records){
       L.push(`### ${r.question||r.title}`,'');
       const fields=M.categories()[r.category]?.fields||[];
-      L.push(...[`材料：${r.title}`,`关联：${scopeTitle(r.scope)}`,...fields.filter(([k])=>r.details?.[k]).map(([k,name])=>`${name}：${r.details[k]}`),r.methods?.length?`解释方法：${M.methodLabels(r.methods).join('、')}`:'',r.url?`链接：${r.url}`:'',r.ai?`智能辅助：${r.ai.model} · ${r.ai.verification==='reviewed'?'已核对':'待核'}`:'',`修改：${mdDate(r.updatedAt)}`].filter(Boolean).map(x=>'- '+x),'');
+      L.push(...[`材料：${r.title}`,`关联：${scopeTitle(r.scope)}`,...fields.filter(([k])=>r.details?.[k]).map(([k,name])=>`${name}：${r.details[k]}`),r.methods?.length?`解释方法：${M.methodLabels(r.methods).join('、')}`:'',r.url?`链接：${r.url}`:'',r.ai?`AI助手：${r.ai.model} · ${r.ai.verification==='reviewed'?'已核对':'待核'}`:'',`修改：${mdDate(r.updatedAt)}`].filter(Boolean).map(x=>'- '+x),'');
       if(r.text)L.push(r.text,'');
       if(r.sourceText)L.push('摘录：','',mdQuote(r.sourceText.length>6000?r.sourceText.slice(0,6000)+'……（全文见 JSON 备份）':r.sourceText),'');
     }
   };
   let section=2;const cn=n=>cnNumber(n);
+  if(study.length){
+    L.push(`## ${cn(section++)}、章节与部分笔记`,'');
+    for(const n of study){
+      L.push(`### ${scopeTitle(n.scope)}`,'');
+      if(n.question)L.push('**'+n.question+'**','');
+      if(n.methods?.length)L.push('解释方法　'+M.methodLabels(n.methods).join('、'),'');
+      L.push(n.text,'');
+    }
+  }
   for(const [key,c] of Object.entries(M.categories()))relationSection(`${cn(section++)}、${c.name}`,relationsOf(key));
   relationSection(`${cn(section++)}、其他材料关联`,relationsOf(null));
   L.push(`## ${cn(section++)}、词条`,'');
@@ -62,7 +72,6 @@ function fullMarkdown(){
   const cards=Object.values(state.memoryCards).filter(c=>c.keywords.length);
   L.push(...cards.map(c=>`- ${unitTitle(c.unitId,c.year)}：${c.keywords.join('、')}`));if(!cards.length)L.push('（暂无）');
   if(state.marks.length){L.push('',`## ${cn(section++)}、标记的字句`,'');marksMarkdown(L);}
-  if(state.discussions.length){L.push('',`## ${cn(section++)}、讨论（本地记录）`,'');for(const t of state.discussions){L.push(`### ${t.title}`,'',t.question,'',...t.comments.map(c=>`- ${c.authorId==='self'?'我':state.people.find(p=>p.id===c.authorId)?.name||'成员'}（${mdDate(c.createdAt)}）：${c.text}`),'');}}
   return L.join('\n').replace(/\n{3,}/g,'\n\n')+'\n';
 }
 exportMarkdown=function(){download(`${DATA.edition.markdownName||'法典笔记'}_${new Date().toISOString().slice(0,10)}.md`,fullMarkdown(),'text/markdown;charset=utf-8');};
@@ -74,6 +83,27 @@ function hashText(text){let h=0x811c9dc5;for(let i=0;i<text.length;i++){h^=text.
 function contentHash(s){try{return hashText(M.contentOf(M.migrate(s)));}catch{return hashText(M.contentOf(s));}}
 function stripEnvelope(raw){const s={...raw};delete s.exportedAt;delete s.device;return s;}
 function deviceName(){let d=localStorage.getItem(KEY+'-device');if(!d){d=(navigator.userAgentData?.platform||navigator.platform||'设备').replace(/\s+/g,'')+'-'+Math.random().toString(36).slice(2,6);try{localStorage.setItem(KEY+'-device',d);}catch{}}return d;}
+function recordBackup(keys,snapshot){
+  try{
+    for(const key of new Set(keys)){
+      const last=Number(localStorage.getItem(key+'-exported'))||0;
+      if(snapshot<last)continue;
+      localStorage.setItem(key+'-exported',String(snapshot));
+      localStorage.removeItem(key+'-remind-after');
+    }
+  }catch{toast('未能记录备份时间，请保管好备份文件。');}
+  if(!modal.open&&['outline','settings','prefs'].includes(ui.view))render();
+}
+function verifyBackup(name,keys,snapshot){
+  if(modal.open){toast('请核对备份是否已保存。本次保留备份提醒。');return;}
+  showModal('核对备份文件',`<p>请在下载记录或所选位置找到文件，确认保存成功后再更新备份时间。</p>
+    <p class="note-source" style="overflow-wrap:anywhere">${esc(name)}</p>
+    <div class="modal-actions"><button class="btn" data-action="close">保留提醒</button>
+      <button type="button" class="btn primary" id="confirm-backup-file">已确认文件保存</button></div>`);
+  modal.querySelector('#confirm-backup-file').addEventListener('click',()=>{
+    closeModal();recordBackup(keys,snapshot);
+  },{once:true});
+}
 function lastExport(){return Number(localStorage.getItem(KEY+'-exported')||0);}
 
 // ---------- Cloud-drive folder chosen in the browser ----------
@@ -153,15 +183,18 @@ async function checkServiceFiles(){
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(folder.status==='on')folderSync();else checkServiceFiles();});
 
 // ---------- Devices that do not sync: remind the reader to export ----------
-function hasOwnWork(){return state.notes.some(n=>!n.example&&!n.imported)||state.materialRelations.length>0||state.terms.length>0;}
+function hasOwnWork(){return state.notes.some(n=>!n.example&&!n.imported)||state.materialRelations.length>0||state.terms.length>0||state.bookmarks.length>0||state.groups.length>0||state.marks?.length>0||Object.keys(state.memoryCards).length>0||Object.keys(state.drafts).length>0||!!readScopeDraftCount();}
 function backupDue(){
   if(service.connected||folder.status==='on'||!hasOwnWork())return false;
   if(Date.now()<Number(localStorage.getItem(KEY+'-remind-after')||0))return false;
-  return Date.now()-lastExport()>7*864e5;
+  const last=lastExport();
+  try{if(Object.values(scopeDrafts()).some(d=>Number(d.time)>last))return true;}catch{return true;}
+  const edits=[...state.notes,...state.materialRelations].filter(n=>!n.example&&!n.imported);
+  return !last||Date.now()-last>7*864e5||edits.some(n=>Date.parse(n.updatedAt)>last);
 }
 function backupNotice(){
   if(!backupDue())return '';const days=lastExport()?Math.floor((Date.now()-lastExport())/864e5):0;
-  return `<section class="backup-notice" role="status"><div><strong>${days?`已经 ${days} 天没有导出备份`:'还没有导出过备份'}</strong><p>这台设备上的笔记只存在本机，不会自动同步。导出 JSON 后放进网盘，换设备时导入即可；卸载应用或清除浏览器数据前，务必先导出。</p></div><div class="row wrap"><button class="btn primary small" data-action="export-json">导出 JSON</button><button class="text-btn" data-action="backup-later">七天后再提醒</button></div></section>`;
+  return `<section class="backup-notice" role="status"><div><strong>${days?`已经 ${days} 天没有导出备份`:lastExport()?'上次备份后有新改动':'还没有导出过备份'}</strong><p>这台设备上的笔记只存在本机，不会自动同步。导出 JSON 后放进网盘，换设备时导入即可；卸载应用或清除浏览器数据前，务必先导出。</p></div><div class="row wrap"><button class="btn primary small" data-action="export-json">导出 JSON</button><button class="text-btn" data-action="backup-later">七天后再提醒</button></div></section>`;
 }
 const outlineBeforeStorage=renderOutline;
 renderOutline=function(){return backupNotice()+outlineBeforeStorage();};
@@ -191,7 +224,6 @@ document.addEventListener('click',async event=>{
   const el=event.target.closest('[data-action]');if(!el)return;
   try{
     switch(el.dataset.action){
-      case 'export-json':case 'export-json-files':case 'export-md':try{localStorage.setItem(KEY+'-exported',String(Date.now()));localStorage.removeItem(KEY+'-remind-after');}catch{}setTimeout(()=>{if(ui.view==='outline'&&!modal.open)render();},50);break;
       case 'backup-later':localStorage.setItem(KEY+'-remind-after',String(Date.now()+7*864e5));render();break;
       case 'folder-choose':{
         const handle=await window.showDirectoryPicker({id:'fadian-notes',mode:'readwrite'});
@@ -205,7 +237,6 @@ document.addEventListener('click',async event=>{
   }catch(error){if(error.name!=='AbortError')toast(error.message);}
 });
 serviceStarted.finally(()=>{folderStart();checkServiceFiles();loadLocalFiles().then(()=>{if(['updates','terms'].includes(ui.view)&&!modal.open)render();});});
-render();
 
 // ---------- 设置 for all codes: each code's page has its own browser storage, so the local service keeps one copy ----------
 async function syncDeviceSettings(){
@@ -213,7 +244,7 @@ async function syncDeviceSettings(){
   try{
     const remote=await api('device-settings');
     if(!Object.keys(remote).length){await api('device-settings',deviceSettings);return;}
-    const before=JSON.stringify(deviceSettings);Object.assign(deviceSettings,remote);
+    const before=JSON.stringify(deviceSettings);normalizeDisplay(Object.assign(deviceSettings,remote));
     if(JSON.stringify(deviceSettings)===before)return;
     try{localStorage.setItem(SETTINGS_KEY,JSON.stringify(deviceSettings));}catch{}
     applyDeviceSettings();if(!modal.open&&!document.activeElement?.matches('input,textarea,select'))render();

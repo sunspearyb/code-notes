@@ -33,7 +33,7 @@ assert(merged.subtitleHistory.a37.includes('人身自由与逮捕程序'));asser
 assert.equal(merged.memoryCards['a37@2018'].keywords.length,4);
 const a=M.addNote(s,{unitId:'a33',year:2018,text:'测试整理',question:'测试问题'});a.ai={model:'test',proposalId:'test-id',verification:'pending'};
 M.addNote(s,{unitId:'a33',year:2018,editId:a.id,text:'经过编辑的整理'});assert.equal(a.ai.verification,'pending');
-const person=M.addPerson(s,'本地测试成员');const discussion=M.saveDiscussion(s,{title:'来源标记测试',question:'',noteIds:[a.id],members:[{personId:person.id,role:'read'}]});assert.equal(discussion.notes[0].ai.model,'test');
+assert.equal(M.saveDiscussion,undefined,'No discussion editor in single-user notebooks');
 M.validate(s);M.validate(M.migrate(JSON.parse(JSON.stringify(s))));
 const old=vm.runInContext('createNotebookModel(data).fresh()',context);assert.equal(M.migrate(old).notebookVersion,4);assert.equal(M.migrate(old).notes.length,data.seedNotes.length+(data.importedNotes||[]).length);
 console.log('Passed: 156 subtitles, title history, question-only notes, exact cloze masks, version-specific memory cards, review intervals, v3 migration, AI provenance and conflict-preserving backup merge.');

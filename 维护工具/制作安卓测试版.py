@@ -42,7 +42,6 @@ MANIFEST = '''<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="@PACKAGE@"
     android:versionCode="@VERSION_CODE@" android:versionName="@VERSION_NAME@">
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
-  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
   <application android:label="@LABEL@" android:icon="@mipmap/icon" android:allowBackup="false"
       android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
     <activity android:name=".MainActivity" android:exported="true"
@@ -62,6 +61,9 @@ JAVA = '''package @PACKAGE@;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.webkit.MimeTypeMap;
+import android.widget.Toast;
+import java.util.Locale;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
@@ -78,25 +80,29 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
   // A fixed https origin keeps localStorage stable between versions of the app.
   static final String HOST = "appassets.androidplatform.net";
-  static final int PICK = 7;
+  static final int PICK = 7, SAVE = 8;
+  private byte[] pendingSave;
+  private boolean local(Uri u) {
+    return u != null && "https".equals(u.getScheme()) && HOST.equals(u.getAuthority());
+  }
+  private void notice(String message) {
+    runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
+  }
   WebView web;
   ValueCallback<Uri[]> pending;
 
   @Override protected void onCreate(Bundle saved) {
     super.onCreate(saved);
-    getWindow().setStatusBarColor(Color.rgb(250, 248, 240));
+    getWindow().setStatusBarColor(Color.rgb(247, 246, 243));
     if (Build.VERSION.SDK_INT >= 23) getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     web = new WebView(this);
-    web.setBackgroundColor(Color.rgb(250, 248, 240));
+    web.setBackgroundColor(Color.rgb(247, 246, 243));
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
@@ -109,7 +115,7 @@ public class MainActivity extends Activity {
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
         Uri u = r.getUrl();
-        if (!HOST.equals(u.getHost())) return null;
+        if (!local(u)) return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", null, null);
         // index.html is the default code; the other codes' pages (法典笔记-civil-code.html …) sit beside it.
         String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
         String name = path.substring(1);
@@ -119,7 +125,13 @@ public class MainActivity extends Activity {
       }
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
         Uri u = r.getUrl();
-        if (HOST.equals(u.getHost())) return false;
+        if (local(u)) return false;
+        if (!r.isForMainFrame() || !r.hasGesture()) return true;
+        if ("mailto".equals(u.getScheme()) && "mailto:codesnote@163.com".equals(u.toString().split("[?]", 2)[0])) {
+          try { startActivity(new Intent(Intent.ACTION_SENDTO, u)); } catch (Exception ignored) {}
+          return true;
+        }
+        if (!("https".equals(u.getScheme()) || "http".equals(u.getScheme()))) return true;
         try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
         return true;
       }
@@ -146,6 +158,21 @@ public class MainActivity extends Activity {
   @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
   @Override protected void onActivityResult(int request, int result, Intent data) {
+    if (request == SAVE) {
+      final byte[] bytes = pendingSave;
+      pendingSave = null;
+      final Uri uri = data == null ? null : data.getData();
+      if (result != RESULT_OK || uri == null) { notice("已取消导出。"); return; }
+      if (bytes == null) { notice("请重新导出。"); return; }
+      new Thread(() -> {
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
+          if (out == null) throw new java.io.IOException();
+          out.write(bytes);
+        } catch (Exception e) { notice("未能写入文件，请重新导出。"); return; }
+        notice("文件已保存。");
+      }).start();
+      return;
+    }
     if (request != PICK || pending == null) { super.onActivityResult(request, result, data); return; }
     pending.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
     pending = null;
@@ -158,29 +185,74 @@ public class MainActivity extends Activity {
   }
 
   class Bridge {
+    // Android chooses the recipient. No SDK or app-list query is needed.
+    @JavascriptInterface public void shareText(final String text) {
+      if (text == null || text.trim().isEmpty() || text.length() > 60000) {
+        notice("请复制文字或导出文件后分享。");
+        return;
+      }
+      runOnUiThread(() -> {
+        if (isFinishing() || isDestroyed() || web.getUrl() == null || !local(Uri.parse(web.getUrl()))) return;
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        try { startActivity(Intent.createChooser(send, "分享笔记到")); }
+        catch (Exception e) { notice("无法打开分享菜单，请复制文字。"); }
+      });
+    }
     @JavascriptInterface public String saveText(String name, String text, String type) {
       return write(name, text.getBytes(StandardCharsets.UTF_8), type == null ? "text/plain" : type.split(";")[0]);
     }
     // Attachments from the page's file library arrive as base64.
     @JavascriptInterface public String saveBytes(String name, String base64) {
-      try { return write(name, android.util.Base64.decode(base64, android.util.Base64.DEFAULT), "application/octet-stream"); }
+      try {
+        String ext = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        String type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        if ("docx".equals(ext)) type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        if ("pdf".equals(ext)) type = "application/pdf";
+        if ("md".equals(ext)) type = "text/markdown";
+        return write(name, android.util.Base64.decode(base64, android.util.Base64.DEFAULT), type == null ? "application/octet-stream" : type);
+      }
       catch (Exception e) { return "保存失败：" + e.getMessage(); }
     }
-    String write(String name, byte[] bytes, String mime) {
+    String write(String supplied, byte[] bytes, String mime) {
+      final String name = supplied.replace('/', '_').replace((char) 92, '_').trim();
+      if (name.isEmpty() || name.equals(".") || name.equals("..")) return "文件名无效。";
       try {
         if (Build.VERSION.SDK_INT >= 29) {
           ContentValues values = new ContentValues();
           values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
           values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
           values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/法典笔记");
+          values.put(MediaStore.MediaColumns.IS_PENDING, 1);
           Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-          try (OutputStream out = getContentResolver().openOutputStream(uri)) { out.write(bytes); }
+          if (uri == null) return "无法建立下载文件。";
+          try {
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+              if (out == null) throw new java.io.IOException();
+              out.write(bytes);
+            }
+            values.clear();
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            if (getContentResolver().update(uri, values, null, null) < 1) throw new java.io.IOException();
+          } catch (Exception error) {
+            getContentResolver().delete(uri, null, null);
+            throw error;
+          }
           return "已保存到手机“下载/法典笔记”文件夹：" + name;
         }
-        File dir = new File(getExternalFilesDir(null), "导出");
-        dir.mkdirs();
-        try (OutputStream out = new FileOutputStream(new File(dir, name))) { out.write(bytes); }
-        return "已保存到应用目录：" + dir.getAbsolutePath();
+        // Android 7–9: let the user choose a destination outside app storage.
+        runOnUiThread(() -> {
+          if (pendingSave != null) { notice("请先完成上一次导出。"); return; }
+          pendingSave = bytes;
+          Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+          save.addCategory(Intent.CATEGORY_OPENABLE);
+          save.setType(mime);
+          save.putExtra(Intent.EXTRA_TITLE, name);
+          try { startActivityForResult(save, SAVE); }
+          catch (Exception e) { pendingSave = null; notice("请先启用系统文件管理器。"); }
+        });
+        return "请选择保存位置。";
       } catch (Exception e) {
         return "保存失败：" + e.getMessage();
       }
@@ -271,13 +343,37 @@ def append_dex(apk_path, dex_path):
         archive.write(dex_path, 'classes.dex')
 
 
+def android_version_code(utc_now, previous=26111218):
+    # 1.0.0 used YYMMDDHH. Count whole seconds from 2020 UTC so builds in
+    # the same hour remain distinct. Compare with the last published value.
+    if utc_now.tzinfo is None:
+        raise ValueError('请提供带时区的时间。')
+    epoch = datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+    value = int((utc_now - epoch).total_seconds())
+    if not 0 <= previous < value <= 2100000000:
+        raise ValueError('安卓构建号未递增或超限，请核对系统时间和上一个已发布的版本号。')
+    return value
+
+
+def javac_bootclasspath(bt, android_jar):
+    # android.jar's LambdaMetafactory lacks the compiler bootstrap method.
+    # Put the SDK's compile-only stubs first. D8 desugars lambdas for API 24.
+    stubs = bt / 'core-lambda-stubs.jar'
+    if not stubs.is_file():
+        raise FileNotFoundError('Android Build Tools 缺少 core-lambda-stubs.jar，请重新安装完整的构建工具。')
+    return os.pathsep.join((str(stubs), str(android_jar)))
+
+
 def build(page, target, *, package, label, keystore, alias, password, icons=None, version_name=None, tools=None):
     """Build and sign one APK. icons is a folder holding android-foreground.png, android-background.png
     and android-legacy.png (维护工具/应用图标); without it the plain vector icon is used."""
     jdk, bt, android_jar = toolchain(tools or Path.home() / 'Library' / 'Caches' / 'fadian-android')
     env = {**os.environ, 'JAVA_HOME': str(jdk), 'PATH': f'{jdk}/bin:' + os.environ['PATH']}
     now = datetime.datetime.now()
-    version_code, version_name = int(now.strftime('%y%m%d%H')), version_name or now.strftime('%Y%m%d-%H%M')
+    previous = max(26111218, int(os.environ.get('FADIAN_PREVIOUS_ANDROID_CODE', '26111218')))
+    version_code = android_version_code(datetime.datetime.now(datetime.timezone.utc), previous)
+    version_name = version_name or now.strftime('%Y%m%d-%H%M')
+    print('Android versionCode', version_code, 'versionName', version_name)
 
     with tempfile.TemporaryDirectory(prefix='fadian-apk-') as temp:
         work = Path(temp)
@@ -316,20 +412,22 @@ def build(page, target, *, package, label, keystore, alias, password, icons=None
             '-A', work / 'assets', work / 'res.zip', '--min-sdk-version', '24', '--target-sdk-version', '34')
         (work / 'classes').mkdir()
         run(jdk / 'bin/javac', '-encoding', 'UTF-8', '-source', '8', '-target', '8', '-nowarn', '-Xlint:-options',
-            '-bootclasspath', android_jar, '-d', work / 'classes', source, env=env)
+            '-bootclasspath', javac_bootclasspath(bt, android_jar), '-d', work / 'classes', source, env=env)
         classes = [str(p) for p in (work / 'classes').rglob('*.class')]
         run(bt / 'd8', '--release', '--min-api', '24', '--lib', android_jar, '--output', work, *classes, env=env)
         append_dex(work / 'base.apk', work / 'classes.dex')
         run(bt / 'zipalign', '-f', '-p', '4', work / 'base.apk', work / 'aligned.apk')
 
         if not keystore.exists():
+            if alias != 'selftest' or package != PACKAGE:
+                raise RuntimeError('缺少原签名，不能为已发布的应用创建新密钥。')
             keystore.parent.mkdir(parents=True, exist_ok=True)
             run(jdk / 'bin/keytool', '-genkeypair', '-keystore', keystore, '-alias', alias, '-keyalg', 'RSA',
                 '-keysize', '2048', '-validity', '10000', '-storepass', password, '-keypass', password,
                 '-dname', 'CN=Fadian Self Test' if alias == 'selftest' else 'CN=Fadian Notes', env=env)
         target.parent.mkdir(parents=True, exist_ok=True)
-        run(bt / 'apksigner', 'sign', '--ks', keystore, '--ks-pass', 'pass:' + password, '--ks-key-alias', alias,
-            '--out', target, work / 'aligned.apk', env=env)
+        run(bt / 'apksigner', 'sign', '--ks', keystore, '--ks-pass', 'env:FADIAN_SIGN_PASS', '--ks-key-alias', alias,
+            '--out', target, work / 'aligned.apk', env={**env, 'FADIAN_SIGN_PASS': password})
         run(bt / 'apksigner', 'verify', target, env=env)
         idsig = target.with_name(target.name + '.idsig')
         if idsig.exists():

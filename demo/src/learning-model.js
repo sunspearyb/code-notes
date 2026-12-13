@@ -42,7 +42,7 @@ function createLearningModel(data) {
   function validateHistory(record){
     if(record.history!==undefined&&(!Array.isArray(record.history)||record.history.some(h=>!h||typeof h.text!=='string'||h.text.length>200000||typeof h.question!=='string'||h.question.length>200000||!Array.isArray(h.methods)||h.methods.some(m=>typeof m!=='string'||m.length>100)||typeof h.quote!=='string'||h.quote.length>200000||!Number.isFinite(Date.parse(h.updatedAt)))))throw Error('笔记修改记录无效。');
     const o=record.ai?.original;
-    if(o&&(!['text','question','excerpt','title'].every(k=>typeof o[k]==='string'&&o[k].length<=200000)||!Array.isArray(o.methods)||o.methods.some(m=>typeof m!=='string'||m.length>100)||!Number.isFinite(Date.parse(o.createdAt))))throw Error('助手原建议无效。');
+    if(o&&(!['text','question','excerpt','title'].every(k=>typeof o[k]==='string'&&o[k].length<=200000)||!Array.isArray(o.methods)||o.methods.some(m=>typeof m!=='string'||m.length>100)||!Number.isFinite(Date.parse(o.createdAt))))throw Error('AI助手原建议无效。');
   }
   function normalize(input){
     const s=copy(input);s.notebookVersion=4;s.subtitles||={};s.subtitleHistory||={};s.memoryCards||={};s.guideEdits||={};s.guideHistory||={};dropDefaultGuideEdits(s);s.materialRelations||=[];s.marks||=[];s.deleted||=[];s.parked||=[];s.preferences={noteMode:'full',...(s.preferences||{})};
@@ -63,7 +63,7 @@ function createLearningModel(data) {
       const v=base.version(c.unitId,c.year);
       if(key!==c.unitId+'@'+c.year||!v?.exists||!['whole','keywords'].includes(c.mode)||!Array.isArray(c.keywords)||c.keywords.length>60||c.keywords.some(k=>typeof k!=='string'||!k.trim()||k.length>200||!v.paragraphs.some(p=>p.includes(k)))||!Number.isFinite(c.due)||!Number.isFinite(c.interval)||c.interval<0||!Number.isInteger(c.repetitions)||c.repetitions<0||!Number.isFinite(Date.parse(c.updatedAt))||!['new','again','hard','good','easy'].includes(c.rating))throw Error('记忆卡片的关键词或复习记录无效。');
     }
-    for(const n of s.notes)if(n.ai && (typeof n.ai.model!=='string'||typeof n.ai.proposalId!=='string'||!['pending','reviewed'].includes(n.ai.verification)))throw Error('助手建议的来源记录无效。');
+    for(const n of s.notes)if(n.ai && (typeof n.ai.model!=='string'||typeof n.ai.proposalId!=='string'||!['pending','reviewed'].includes(n.ai.verification)))throw Error('AI助手建议的来源记录无效。');
     for(const m of s.materials)if(m.attachmentId!==undefined&&(!/^[a-f0-9]{32}$/.test(m.attachmentId)||typeof m.attachmentName!=='string'))throw Error('附件定位无效。');
     if(!object(s.guideEdits)||!object(s.guideHistory))throw Error('使用说明格式无效。');
     for(const [key,entry] of Object.entries(s.guideEdits))validateGuide(key,entry);
@@ -88,7 +88,7 @@ function createLearningModel(data) {
       if(typeof r.url!=='string'||r.url.length>10000)throw Error('材料来源链接无效。');
       if(r.url){try{if(!['http:','https:'].includes(new URL(r.url).protocol))throw Error();}catch{throw Error('材料来源链接无效。');}}
       if(r.attachmentId&&!/^[a-f0-9]{32}$/.test(r.attachmentId))throw Error('材料附件标识无效。');
-      if(r.ai&&(typeof r.ai.model!=='string'||typeof r.ai.proposalId!=='string'||!['pending','reviewed'].includes(r.ai.verification)))throw Error('助手建议的来源记录无效。');
+      if(r.ai&&(typeof r.ai.model!=='string'||typeof r.ai.proposalId!=='string'||!['pending','reviewed'].includes(r.ai.verification)))throw Error('AI助手建议的来源记录无效。');
       if(r.category!==undefined&&(typeof r.category!=='string'||!/^[a-z-]{1,40}$/.test(r.category)))throw Error('材料关联的类别无效。');
       if(r.details!==undefined&&(!object(r.details)||Object.keys(r.details).length>20||Object.entries(r.details).some(([k,v])=>!/^[a-zA-Z]{1,40}$/.test(k)||typeof v!=='string'||v.length>2000)))throw Error('材料关联的详细信息无效。');
     }
@@ -260,9 +260,10 @@ function createLearningModel(data) {
     if(!fields.reason?.trim())throw Error('请写明关联理由或自己的理解。');
     const category=fields.category&&categories()[fields.category]?fields.category:undefined;
     const r={id:base.id(),scope:copy(fields.scope),title:file.name,text:fields.reason.trim(),sourceText:fields.text||'',question:fields.question||'',methods:base.tags(fields.methods||''),destination:fields.destination,method:fields.ai?'ai':'manual',createdAt,updatedAt:createdAt,...(file.id?{attachmentId:file.id}:{}),url:file.url||'',...(fields.ai?{ai:copy(fields.ai)}:{}),...(category?{category,details:cleanDetails(category,fields.details)}:{})};
+    if(fields.studyNote&&['structure','group','constitution'].includes(r.scope.kind)&&r.destination==='note')r.studyNote=true;
     trial.materialRelations.push(r);
     if(r.scope.kind==='articles')for(const unitId of r.scope.unitIds){
-      const material={id:base.id(),unitId,year:r.scope.year,title:r.title,type:category?categories()[category].materialType||categories()[category].name:r.ai?'智能辅助整理':'关联材料',url:r.url,sourceText:r.sourceText,reason:r.text,question:r.question,methods:r.methods,verification:r.ai?.verification==='reviewed'?'已核对原文':'待核',createdAt,...(file.id?{attachmentId:file.id,attachmentName:file.name}:{})};
+      const material={id:base.id(),unitId,year:r.scope.year,title:r.title,type:category?categories()[category].materialType||categories()[category].name:r.ai?'AI助手整理':'关联材料',url:r.url,sourceText:r.sourceText,reason:r.text,question:r.question,methods:r.methods,verification:r.ai?.verification==='reviewed'?'已核对原文':'待核',createdAt,...(file.id?{attachmentId:file.id,attachmentName:file.name}:{})};
       trial.materials.push(material);
       if(r.destination==='note'){
         const note=base.addNote(trial,{unitId,year:r.scope.year,text:r.text,question:r.question,methods:r.methods,evidenceIds:[material.id]});

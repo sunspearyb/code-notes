@@ -50,18 +50,6 @@
 :root[data-theme="dark"] .yr-1999,:root[data-theme="dark"] .year-1999{--yc:#47301f;--ye:#d9976a}
 :root[data-theme="dark"] .yr-2004,:root[data-theme="dark"] .year-2004{--yc:#45391a;--ye:#cdae4a}
 :root[data-theme="dark"] .yr-2018,:root[data-theme="dark"] .year-2018{--yc:#26391f;--ye:#86b06a}
-/* The earlier 墨绿 palette, chosen in 导出同步 → 界面配色 (theme.js). */
-:root[data-theme="green"]{
-  --bg:#f6f4ee;--surface:#fffdf8;--sunken:#f1eee5;--side:#efece3;
-  --ink:#1f2a26;--ink-2:#3a4741;--muted:#5f6963;
-  --line:#e2ded2;--line-strong:#cfc9b9;
-  --brand:#1f4a3d;--brand-hover:#2a5c4d;--brand-soft:#e6eee8;--brand-tint:#d6e6da;--brand-line:#c9dacd;--brand-ring:rgb(31 74 61/.1);--focus-ring:#9fb8aa;
-  --seal:#a33a2a;--seal-soft:#f6e7e2;--seal-line:#e3c3b9;
-  --gold:#8b6a2b;--gold-soft:#f5ecd6;--gold-line:#c9a75a;
-  --imported:#6f9a82;--imported-bg:#f1f5f1;--imported-line:#d9e4dc;--example:#9aa29b;
-  --shadow-rgb:20 33 29;--gold-ink:#7a5a1e;
-  --annot-bg:#e9f0eb;--annot-line:#6f9a82;--annot-hover:#dbe8df;--annot-flash:#c9dccf;--select-bg:#cfe0d4;
-}
 *{box-sizing:border-box}
 html{scroll-padding-top:calc(var(--top-h) + 16px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
@@ -218,7 +206,7 @@ del{background:var(--del-bg);color:var(--del-ink);text-decoration:line-through;t
 .term-chips button,.wikilink{font:inherit;font-size:inherit;color:var(--brand);background:var(--brand-soft);border-radius:5px;padding:0 6px}
 .term-chips button{font-size:13px;padding:3px 8px}
 .term-title{font:600 19px var(--serif)!important;color:var(--brand)}
-.method-tags,.method-choices,.group-tags,.member-pills{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.method-tags,.method-choices,.group-tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .method-tag{display:inline-block;padding:1px 8px;border-radius:5px;background:var(--brand-soft);color:var(--brand);font-size:12px;line-height:1.8}
 button.method-tag:hover{background:var(--brand-tint)}
 .method-choice{padding:2px 10px;border:1px solid var(--line-strong);border-radius:999px;font-size:13px;color:var(--ink-2);background:var(--surface)}
@@ -304,40 +292,6 @@ button.method-tag:hover{background:var(--brand-tint)}
 .group-member small{display:block;color:var(--muted);max-width:400px;white-space:pre-wrap}
 .group-member .text-btn{flex-shrink:0}
 
-/* Shared discussions (本地演示) */
-.demo-notice{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 16px;margin-bottom:22px;background:var(--sunken);border-radius:10px;font-size:14px}
-.demo-notice label{display:flex;align-items:center;gap:10px;margin-left:auto}
-.demo-notice select{font-size:13px;padding:5px 9px;max-width:200px}
-.discussion-layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;align-items:start}
-.topic-list{display:grid;gap:8px}
-.topic-button{display:flex;flex-direction:column;gap:6px;padding:14px 16px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px}
-.topic-button strong{font-size:15px;font-weight:600}
-.topic-button span{font-size:12px;color:var(--muted)}
-.topic-button.active{border-color:var(--brand);box-shadow:inset 3px 0 0 var(--brand)}
-.discussion-paper{min-height:420px;padding:30px 32px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
-.discussion-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
-.discussion-heading h2{font-size:22px;line-height:1.5;margin:8px 0}
-.discussion-question{white-space:pre-wrap;color:var(--ink-2);margin-bottom:18px}
-.section-label{margin:26px 0 12px}
-.shared-note{margin:12px 0;padding:18px 20px;background:var(--sunken);border-left:3px solid var(--imported);border-radius:4px 10px 10px 4px}
-.shared-note>.row{font-size:13px;color:var(--muted)}
-.shared-note h4{font-size:15px;line-height:1.8;margin:10px 0 6px}
-.shared-note>p{line-height:1.9;white-space:pre-wrap}
-.shared-note blockquote{margin:10px 0;padding-left:12px;border-left:2px solid var(--line-strong);font:15px/1.8 var(--serif)}
-.comment{padding:16px 0;border-top:1px solid var(--line)}
-.comment strong{font-size:14px}
-.comment time{font-size:12px;color:var(--muted)}
-.comment p{margin-top:6px;white-space:pre-wrap;font-size:14px;line-height:1.9}
-#comment-form{margin-top:20px}
-#comment-form>label{font-size:13px;margin-bottom:6px}
-.member-selector,.share-note-selector{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:10px}
-.member-option{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 12px;border-bottom:1px solid var(--line)}
-.member-option .check{margin:0}
-.member-option select{width:auto;font-size:13px;padding:5px 8px}
-.share-note-option{display:flex;align-items:flex-start;gap:12px;padding:12px;border-bottom:1px solid var(--line);font-size:14px}
-.share-note-option input{margin-top:5px}
-.share-note-option small{display:block;margin-top:4px;color:var(--muted);line-height:1.8}
-
 /* Dialogs */
 dialog{width:min(700px,calc(100vw - 32px));max-height:88vh;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:0 24px 80px rgb(var(--shadow-rgb)/.28)}
 dialog::backdrop{background:rgb(var(--shadow-rgb)/.32);backdrop-filter:blur(3px)}
@@ -377,7 +331,6 @@ dialog::backdrop{background:rgb(var(--shadow-rgb)/.32);backdrop-filter:blur(3px)
   .page{padding:24px 24px 48px}
   .outline-document{padding:30px 30px}
   .structure-workspace{grid-template-columns:minmax(0,1fr) 220px;gap:18px}
-  .discussion-layout{grid-template-columns:200px minmax(0,1fr);gap:18px}
 }
 @media(max-width:960px){
   :root{--side-w:72px}
@@ -429,11 +382,6 @@ dialog::backdrop{background:rgb(var(--shadow-rgb)/.32);backdrop-filter:blur(3px)
   .outline-paragraph>label,.outline-paragraphs.selecting .outline-paragraph>label{flex-basis:auto;padding-top:4px}
   .outline-article .marginalia{margin-left:0}
   .structure-selection{position:static}
-  .discussion-layout{grid-template-columns:1fr}
-  .topic-list{display:flex;overflow-x:auto;padding-bottom:4px}
-  .topic-button{min-width:210px}
-  .discussion-paper{padding:20px 18px}
-  .demo-notice label{width:100%;margin-left:0;justify-content:space-between}
   .selection-tools{left:50%;bottom:calc(72px + env(safe-area-inset-bottom));max-width:calc(100vw - 16px);width:max-content;flex-wrap:wrap;justify-content:center;gap:8px;padding:10px 12px}
   .selected-label{width:100%;max-width:300px;text-align:center}
   .selection-tools .row{flex-wrap:wrap;justify-content:center}

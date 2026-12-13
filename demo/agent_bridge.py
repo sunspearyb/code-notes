@@ -90,21 +90,25 @@ def describe(service, unit, year):
 def handle(service, body):
     level = service.config.get('aiAccess', 'vault')
     if level == 'vault':
-        raise ServiceError(f"{service.codex['short']}设为“保险箱”，助手不能读取。需要时请使用者在“智能辅助”中改为“只读”或“协作”。", 403)
+        raise ServiceError(f"{service.codex['short']}设为“保险箱”，AI助手不能读取。需要时请使用者在“AI助手”中改为“只读”或“协作”。", 403)
     notes_ok = bool(service.config.get('aiReadNotes'))
     action, year = body.get('action'), body.get('year', service.years[-1])
     if year not in service.years:
         raise ServiceError('条文年份无效。可用年份：' + '、'.join(map(str, service.years)))
     def need_notes():
         if not notes_ok:
-            raise ServiceError('使用者没有允许助手读取笔记和材料。需要时请使用者在“智能辅助”中勾选“允许读取我的笔记”。', 403)
+            raise ServiceError('使用者没有允许AI助手读取笔记和材料。需要时请使用者在“AI助手”中勾选“允许读取我的笔记”。', 403)
     def need_collab():
         if level != 'collab':
-            raise ServiceError('现在是“只读”，助手不能导入材料或提交建议。需要时请使用者在“智能辅助”中改为“协作”。', 403)
+            raise ServiceError('现在是“只读”，AI助手不能导入材料或提交建议。需要时请使用者在“AI助手”中改为“协作”。', 403)
     with service.lock:
         state = copy.deepcopy(service.snapshot.get('state') or {})
-        # Notes marked 对助手隐藏 never leave; without permission to read notes, nothing the reader wrote does.
+        # Notes marked 对AI助手隐藏 never leave; without permission to read notes, nothing the reader wrote does.
         state['notes'] = [n for n in state.get('notes', []) if not n.get('private')]
+        state['materialRelations'] = [r for r in state.get('materialRelations', []) if not r.get('private')]
+        # Compatibility with old backups does not give an assistant access to legacy discussions.
+        for key in ('people', 'discussions'):
+            state.pop(key, None)
         if not notes_ok:
             for key in USER_LISTS:
                 state[key] = []
@@ -173,7 +177,7 @@ def handle(service, body):
         if action == 'notes':  # 使用者自己的理解
             need_notes()
             unit = find_unit(service, body, units, year)
-            origin = lambda n: f"助手建议（{n['ai'].get('model', '')}），经本人审阅" if n.get('ai') else '讲义导入' if n.get('imported') else '示例' if n.get('example') else '本人'
+            origin = lambda n: f"AI助手建议（{n['ai'].get('model', '')}），经本人审阅" if n.get('ai') else '讲义导入' if n.get('imported') else '示例' if n.get('example') else '本人'
             notes = [{'year': n.get('year'), 'question': n.get('question', ''), 'text': n.get('text', ''), 'quote': n.get('quote', ''),
                       'methods': n.get('methods', []), 'origin': origin(n), 'updatedAt': n.get('updatedAt')}
                      for n in state.get('notes', []) if n.get('unitId') == unit['id']]
@@ -210,9 +214,9 @@ def handle(service, body):
 
 
 def submit(service, body):
-    request_id, assistant, proposals = body.get('requestId'), body.get('assistant', '本地助手'), body.get('proposals')
+    request_id, assistant, proposals = body.get('requestId'), body.get('assistant', '本地AI助手'), body.get('proposals')
     if not isinstance(request_id, str) or not 1 <= len(request_id) <= 100 or not isinstance(assistant, str) or not 1 <= len(assistant) <= 100:
-        raise ServiceError('请填写 requestId 和助手名称。')
+        raise ServiceError('请填写 requestId 和AI助手名称。')
     if not isinstance(proposals, list) or not 1 <= len(proposals) <= 8:
         raise ServiceError('每次提交 1—8 条建议。')
     digest = hashlib.sha256(json.dumps({'assistant': assistant, 'proposals': proposals}, ensure_ascii=False, sort_keys=True).encode()).hexdigest()

@@ -1,5 +1,6 @@
 'use strict';
-const DATA=JSON.parse(document.getElementById('content-data').textContent);
+const originalBook=OfflineShelf?OfflineShelf.current():JSON.parse(document.getElementById('content-data').textContent);
+const DATA=PersonalCodes.boot(originalBook);
 const M=createLearningModel(DATA);
 const KEY=DATA.edition.storageKey,LEGACY_KEY=DATA.edition.legacyStorageKey;
 // The code being read (names, citation, structure, special features) comes from its data pack, codes/<name>/codex.json.
@@ -15,7 +16,7 @@ let storageAvailable=true,storageIssue='',unreadableBackup=null,initialSaved=nul
 let state=M.fresh();
 try{initialSaved=localStorage.getItem(KEY)||(LEGACY_KEY?localStorage.getItem(LEGACY_KEY):null);if(initialSaved)state=M.migrate(JSON.parse(initialSaved));}
 catch(e){storageAvailable=false;unreadableBackup=initialSaved;storageIssue='本机记录未能读取，已保留原数据。请先导出原始记录。';}
-const ui={view:'outline',rail:'mine',history:false,changes:false,words:false,selection:[],flash:[],search:'',tocChapter:null,course:0,slide:1,readMode:'sequence',readerDeck:[],feedPool:'all',feedMode:'sequence',feedId:null,feedHistory:[],feedIndex:-1,feedDeck:[],recall:false,revealed:true,seen:0,linkDraft:null,termSearch:'',termId:null};
+const ui={view:'outline',rail:'mine',history:false,changes:true,words:false,selection:[],flash:[],search:'',tocChapter:null,course:0,slide:1,readMode:'sequence',readerDeck:[],feedPool:'all',feedMode:'sequence',feedId:null,feedHistory:[],feedIndex:-1,feedDeck:[],recall:false,revealed:true,seen:0,linkDraft:null,termSearch:'',termId:null};
 let toastTimer,modalReturnFocus;
 
 function icon(name) {
@@ -46,13 +47,27 @@ function icon(name) {
     spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
     people:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
     layers:'<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>',
-    gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>'
+    gear:'<path d="M10.1 2h3.8l.52 2.42 1.38.58 2.09-1.34 2.45 2.45L19 8.2l.58 1.38 2.42.52v3.8l-2.42.52L19 15.8l1.34 2.09-2.45 2.45L15.8 19l-1.38.58L13.9 22h-3.8l-.52-2.42L8.2 19l-2.09 1.34-2.45-2.45L5 15.8l-.58-1.38L2 13.9v-3.8l2.42-.52L5 8.2 3.66 6.11l2.45-2.45L8.2 5l1.38-.58Z"/><circle cx="12" cy="12" r="3.3"/>'
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.book}</svg>`;
 }
 function toast(message) {
   const el = document.getElementById('toast'); el.textContent = message; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 3300);
+}
+function scopeDrafts(key=KEY){
+  try{
+    const drafts=JSON.parse(localStorage.getItem(key+'-chapter-drafts')||'{}');
+    if(drafts&&typeof drafts==='object'&&!Array.isArray(drafts))return drafts;
+  }catch{}
+  throw Error('无法读取章节草稿，已保留原记录。');
+}
+function bookBackup(files){
+  const drafts=scopeDrafts(),data={...state,exportedAt:now()};
+  if(DATA.personalRecord)data.personalRecord=DATA.personalRecord;
+  if(Object.keys(drafts).length)data.scopeDrafts=drafts;
+  if(files)data.attachmentFiles=files;
+  return JSON.stringify(data,null,files?0:2);
 }
 function persist(){
   if(unreadableBackup!==null){storageAvailable=false;toast(storageIssue);return;}
@@ -69,7 +84,7 @@ function label(unit,year=state.year){return unitName(unit,year)+(M.subtitle(stat
 function paraList(xs,className=''){return `<div class="${className}">${xs.map(t=>`<p>${esc(t)}</p>`).join('')}</div>`;}
 function isBookmarked(id){return state.bookmarks.includes(id);}
 function draftKey(){return `${state.current}@${state.year}`;}
-function titleOf(view){return ({reader:'法条精读',practice:'记忆卡片',notes:'我的笔记',terms:'关联阅读',outline:'体系阅读',discussions:'共享讨论',updates:'新知导入',guide:'使用说明',settings:'导出同步',ai:'智能辅助',search:'搜索',prefs:'设置'})[view];}
+function titleOf(view){return ({reader:'法条精读',practice:'记忆卡片',notes:'我的笔记',terms:'关联阅读',outline:'体系阅读',updates:'新知导入',guide:'使用说明',settings:'导出同步',ai:'AI助手',search:'搜索',prefs:'设置'})[view];}
 function unitOptions(selected=state.current,year=state.year){return M.units.filter(u=>ver(u,year).exists).map(u=>`<option value="${u.id}" ${u.id===selected?'selected':''}>${esc(label(u,year))}${u.kind==='article'&&u.versions[year]?.label!==u.label?`（${LATEST} 年${esc(u.label)}）`:''}</option>`).join('');}
 function yearLabel(y){return CODEX.yearLabels?.[y]||(M.years.length===1?`${y} 年文本`:`${y} 年${y===FIRST?'原文':'修正后'}`);}
 function yearOptions(selected=state.year){return M.years.map(y=>`<option value="${y}" ${y===selected?'selected':''}>${esc(yearLabel(y))}</option>`).join('');}
@@ -104,7 +119,7 @@ function resolveReference(q,year=state.year){
   if(!a)return null;
   // Numbers are read in the chosen year: articles may have been renumbered by later amendments.
   const number=cnValue(a[1]||a[2]),wanted=`第${cnNumber(number)}条`+(extra?'之'+cnNumber(cnValue(extra[1])):'');if(!number)return null;
-  const found=M.units.filter(u=>u.kind==='article'&&u.versions[year]?.exists&&u.versions[year].label===wanted);
+  const found=M.units.filter(u=>u.kind==='article'&&u.versions[year]?.exists&&(u.versions[year].label===wanted||CODEX.personal&&u.id==='a'+number+(extra?'x'+cnValue(extra[1]):'')));
   // A law named in the query that has no such article in this year gives no result, not another law's article.
   return (found.find(u=>M.lawOf(u.id)===law)||(named?null:found[0]))?.id||null;
 }
@@ -140,8 +155,13 @@ function readUnit(id,year=state.year,rail,anchors=[]){
   if(rail)ui.rail=rail;persist();render();
   if(anchors[0]?.block!==null&&anchors.length)document.querySelector(`[data-law-block="${anchors[0].block}"]`)?.scrollIntoView({block:'nearest'});
 }
-const NAV_GROUPS=[['研读',[['outline','layers'],['reader','book'],['terms','link'],['notes','note']]],['工具',[['ai','spark'],['settings','download'],['discussions','people']]]];
-function navActive(view){return ui.view===view||view==='reader'&&ui.view==='practice'||view==='terms'&&ui.view==='updates';}
+const NAV_GROUPS=[['研读',[['outline','layers'],['reader','book'],['terms','link'],['notes','note']]],['工具',[...(!OfflineShelf&&!window.FadianAndroid&&!window.FadianApple&&!CODEX.personal?[['ai','spark']]:[]),['settings','download']]]];
+function readingNav(){
+  const [[_,main],[title,extras]]=NAV_GROUPS;
+  if(!deviceSettings.beginner)return [['研读',main],[title,[['practice','clock'],...extras]]];
+  return [['研读',[main[0],main[1],main[3],['practice','clock']]],[title,[main[2],...extras]]];
+}
+function navActive(view){return ui.view===view||view==='terms'&&ui.view==='updates';}
 function navButton([view,name]){const on=navActive(view);return `<button data-action="nav" data-view="${view}" class="${on?'active':''}" ${on?'aria-current="page"':''}>${icon(name)}<span>${titleOf(view)}</span></button>`;}
 function brandmark(){return DATA.icon?`<img class="brandmark icon" src="${DATA.icon}" alt="" aria-hidden="true">`:'<span class="brandmark" aria-hidden="true">法</span>';}
 function saveStateText(){return storageAvailable?'已保存在此浏览器':'保存失败 · 请导出备份';}
@@ -164,7 +184,10 @@ function viewKey(){
 }
 // The reader keeps its place only for the same article and year; another article opens at its start.
 function viewContext(){return ui.view==='reader'?`${state.current}@${state.year}`:'';}
-function topInset(){return (document.querySelector('.topbar')?.getBoundingClientRect().bottom||0)+8;}
+function topInset(){
+  const top=document.querySelector('.topbar')?.getBoundingClientRect().bottom||0;
+  return top+(document.querySelector('.outline-toolbar')?.offsetHeight||0)+14;
+}
 function rememberPosition(key=ui.renderedKey){
   if(!key||!document.querySelector('main'))return;
   let anchor=null,offset=0;const inset=topInset();
@@ -189,8 +212,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){rememberPo
 // Reopening the app returns to the page last used (a search is not kept).
 function restoreLastView(){
   const u=positions.__ui;if(!u||typeof u!=='object')return;
-  if(['outline','reader','notes','terms','updates','practice','guide','settings','ai','discussions','prefs'].includes(u.view))ui.view=u.view;
+  if(['outline','reader','notes','terms','updates','practice','guide','settings','ai','prefs'].includes(u.view))ui.view=u.view;
   if(ui.view==='practice')ui.view='reader';
+  if(ui.view==='ai'&&(window.FadianAndroid||window.FadianApple||CODEX.personal))ui.view='outline';
   for(const k of ['rail','outlineMode','outlineSide','notesTab','relationTab','materialTab'])if(typeof u[k]==='string')ui[k]=u[k];
   if(typeof u.outlineScope==='string'&&(u.outlineScope==='all'||u.outlineScope.startsWith('group:')?u.outlineScope==='all'||state.groups.some(g=>'group:'+g.id===u.outlineScope):M.node(u.outlineScope.split(':')[1],state.year)))ui.outlineScope=u.outlineScope;
 }
@@ -198,10 +222,11 @@ function render(){
   const key=viewKey(),context=viewContext(),changed=key!==ui.renderedKey||context!==ui.renderedContext,from=ui.renderedView;
   if(changed&&ui.renderedKey)rememberPosition();
   if(from&&ui.view!==from)ui.returnView=from;
+  if(from==='outline'&&ui.view!=='outline'){ui.outlineSelect=false;ui.structureSelection=[];}
   renderPage();
   ui.renderedKey=key;ui.renderedContext=context;ui.renderedView=ui.view;
   // The address names the article being read (#a37, statutes.js); drop it on leaving 法条精读, so reopening returns to the page last used.
-  if(from==='reader'&&ui.view!=='reader'&&location.hash){try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
+  if(from==='reader'&&ui.view!=='reader'&&location.hash){if(OfflineShelf)OfflineShelf.remember('');else try{history.replaceState(null,'',location.pathname+location.search);}catch{}}
   if(changed){restorePosition(key,from);savePositions();}
   // On opening, later scripts and the web font still change the page after the first render; place it again once they are done, unless the reader has already moved.
   if(!from){const again=()=>{if(!ui.movedSinceOpen&&ui.renderedKey===key)restorePosition(key);};setTimeout(again,0);document.fonts?.ready.then(()=>setTimeout(again,0));}
@@ -209,12 +234,12 @@ function render(){
 for(const type of ['wheel','touchstart','keydown','pointerdown'])window.addEventListener(type,()=>{ui.movedSinceOpen=true;},{passive:true,once:true});
 function renderPage(){
   const scrollPositions=[...document.querySelectorAll('[data-scroll-key]')].map(el=>[el.dataset.scrollKey,el.scrollTop]);
-  const noteCount=state.notes.length+state.materialRelations.filter(r=>r.scope.kind!=='articles'&&r.destination==='note').length,linkCount=state.links.length+state.groupLinks.length+state.materialRelations.length;
-  root.innerHTML=`<aside class="sidebar"><div class="brand">${brandmark()}<div><h1>法典笔记</h1>${(DATA.codes||[]).length>1?`<button class="code-switch" data-action="code-menu" title="切换到其他法典">${esc(CODEX.name)}<span aria-hidden="true">▾</span></button>`:`<span>${esc(CODEX.name)}</span>`}</div></div><nav class="nav" aria-label="主导航">${NAV_GROUPS.map(([group,items])=>`<div class="nav-group"><span class="nav-label">${group}</span>${items.map(navButton).join('')}</div>`).join('')}</nav><div class="side-bottom"><div class="personal-summary">${[['notes','笔记',noteCount,'查看我的笔记'],['links','关联',linkCount,'查看词条与关联'],['groups','部分',state.groups.length,'查看我的部分']].map(([go,name,count,title])=>`<button data-action="summary" data-go="${go}" title="${title}"><span>${name}</span><strong>${count}</strong></button>`).join('')}</div><div class="nav">${navButton(['prefs','gear'])}${navButton(['guide','help'])}</div><div class="save-state" role="status"><span class="dot"></span>${saveStateText()}</div></div></aside><div class="workspace"><header class="topbar"><span class="mobile-brand">${brandmark()}法典笔记</span><form class="search" id="search-form" role="search">${icon('search')}<input id="global-search" type="search" aria-label="搜索条文、序言、词句或笔记" placeholder="条号、词句或笔记，如 第三十七条" value="${esc(ui.search)}"><button type="submit">搜索</button></form><button class="icon-btn" data-action="data" title="导出与备份" aria-label="导出与备份">${icon('download')}</button></header><main id="main" class="page view-${ui.view}">${({reader:renderReader,practice:renderPractice,notes:renderNotes,terms:renderTerms,outline:renderOutline,discussions:renderDiscussions,updates:renderUpdates,search:renderSearch,guide:renderGuide,settings:renderSettings,ai:renderAI,prefs:renderPrefs}[ui.view])()}</main></div><nav class="mobile-nav" aria-label="主导航">${NAV_GROUPS[0][1].map(navButton).join('')}<button data-action="more-nav" class="${['ai','settings','discussions','guide','prefs'].includes(ui.view)?'active':''}">${icon('more')}<span>更多</span></button></nav>`;
+  const noteCount=state.notes.length+state.materialRelations.filter(r=>r.scope.kind!=='articles'&&r.destination==='note').length,linkCount=state.links.length+state.groupLinks.length+state.materialRelations.filter(r=>!r.studyNote).length;
+  root.innerHTML=`<aside class="sidebar"><div class="brand">${brandmark()}<div><h1>法典笔记</h1>${(DATA.codes||[]).length>1?`<button class="code-switch" data-action="code-menu" title="切换到其他法典">${esc(CODEX.name)}<span aria-hidden="true">▾</span></button>`:`<span>${esc(CODEX.name)}</span>`}</div></div><nav class="nav" aria-label="主导航">${readingNav().map(([group,items])=>`<div class="nav-group"><span class="nav-label">${group}</span>${items.map(navButton).join('')}</div>`).join('')}</nav><div class="side-bottom"><div class="personal-summary">${[['notes','笔记',noteCount,'查看我的笔记'],['links','关联',linkCount,'查看词条与关联'],['groups','部分',state.groups.length,'查看我的部分']].map(([go,name,count,title])=>`<button data-action="summary" data-go="${go}" title="${title}"><span>${name}</span><strong>${count}</strong></button>`).join('')}</div><div class="nav">${navButton(['prefs','gear'])}${navButton(['guide','help'])}</div><div class="save-state" role="status"><span class="dot"></span>${saveStateText()}</div></div></aside><div class="workspace"><header class="topbar"><button class="mobile-brand" data-action="code-menu" title="切换法典">${brandmark()}<span>${esc(CODEX.short)}</span><span aria-hidden="true">⌄</span></button><span class="desk-page">${esc(titleOf(ui.view))}</span><form class="search" id="search-form" role="search">${icon('search')}<input id="global-search" type="search" aria-label="搜索条文、序言、词句或笔记" placeholder="条号、词句或笔记" value="${esc(ui.search)}"><button type="submit">搜索</button></form><button class="icon-btn" data-action="data" title="导出与备份" aria-label="导出与备份">${icon('download')}</button><button class="icon-btn mobile-settings" data-action="nav" data-view="prefs" title="设置" aria-label="设置">${icon('gear')}</button></header><main id="main" class="page view-${ui.view}">${({reader:renderReader,practice:renderPractice,notes:renderNotes,terms:renderTerms,outline:renderOutline,updates:renderUpdates,search:renderSearch,guide:renderGuide,settings:renderSettings,ai:renderAI,prefs:renderPrefs}[ui.view])()}</main></div><nav class="mobile-nav" aria-label="主导航">${readingNav()[0][1].map(navButton).join('')}<button data-action="more-nav" class="${[...readingNav()[1][1].map(a=>a[0]),'guide','prefs'].includes(ui.view)?'active':''}">${icon('more')}<span>更多</span></button></nav>`;
   for(const [key,top] of scrollPositions){const el=[...document.querySelectorAll('[data-scroll-key]')].find(el=>el.dataset.scrollKey===key);if(el)el.scrollTop=top;}
   updateSelectionTools();
 }
-function showMoreNav(){showModal('更多',`${(DATA.codes||[]).length>1?`<button class="btn code-switch-wide" data-action="code-menu">切换法典 · 当前：${esc(CODEX.short)}</button>`:''}<nav class="more-nav" aria-label="更多功能">${[...NAV_GROUPS[1][1],['prefs','gear'],['guide','help']].map(navButton).join('')}</nav>`);}
+function showMoreNav(){showModal('更多',`${(DATA.codes||[]).length>1?`<button class="btn code-switch-wide" data-action="code-menu">切换法典 · 当前：${esc(CODEX.short)}</button>`:''}<nav class="more-nav" aria-label="更多功能">${[...readingNav()[1][1],['prefs','gear'],['guide','help']].map(navButton).join('')}</nav>`);}
 function relevantAnchors(unitId,year){
   return [...state.notes.flatMap(n=>n.anchors),...state.terms.flatMap(t=>t.anchors),...state.links.flatMap(l=>[...l.from,...l.to]),...ui.flash].filter(a=>a.unitId===unitId&&a.year===year&&a.block!==null);
 }
@@ -267,7 +292,7 @@ function renderRail(a){
 }
 function updateSelectionTools(){
   const bar=document.getElementById('selection-tools');if(!bar)return;
-  bar.hidden=!ui.selection.length||!['reader','outline'].includes(ui.view)||modal.open;
+  bar.hidden=!ui.selection.length||!['reader','outline'].includes(ui.view)||modal.open||ui.outlineSelect;
   if(bar.hidden)return;
   const joined=M.mergeAnchors(ui.selection);
   if(ui.view==='outline'){bar.innerHTML=`<span class="selected-label">${esc(anchorSummary(joined))}</span><div class="row">${markTools()}<button class="icon-btn" data-action="selection-clear" aria-label="取消选择">${icon('close')}</button></div>`;return;}
@@ -307,14 +332,16 @@ function noteDates(n,sort){
   return sort.startsWith('created')?`<time title="修改于 ${date(n.updatedAt)}">建立 ${date(created)}</time>`:`<time ${same?'':`title="建立于 ${date(created)}"`}>${sort==='updated'&&!same?'修改 ':''}${date(n.updatedAt)}</time>`;
 }
 function renderNotes(){
-  const tab=['notes','pending','methods'].includes(ui.notesTab)?ui.notesTab:'notes',sort=NOTE_SORTS.some(([k])=>k===state.preferences.noteSort)?state.preferences.noteSort:'updated';
+  const overall=state.materialRelations.filter(r=>r.scope.kind!=='articles'&&r.destination==='note');
+  const tab=['notes','overall','pending','methods'].includes(ui.notesTab)?ui.notesTab:'notes',sort=NOTE_SORTS.some(([k])=>k===state.preferences.noteSort)?state.preferences.noteSort:'updated';
   const notes=sortedNotes(sort),pending=pendingItems();
-  const tabs=`<div class="segmented notes-tabs" role="tablist" aria-label="我的笔记">${[['notes',`笔记 ${notes.length}`],['pending',`待核清单 ${pending.length}`],['methods','方法回顾']].map(([key,text])=>`<button role="tab" data-action="notes-tab" data-tab="${key}" class="${tab===key?'active':''}" aria-selected="${tab===key}">${text}</button>`).join('')}</div>`;
-  const head=pageHead('我的笔记',`${notes.length+state.materialRelations.filter(r=>r.scope.kind!=='articles'&&r.destination==='note').length} 则。每则笔记保留写下时所据的文本年份和原文位置。`,`<button class="btn" data-action="export-md">${icon('download')}导出笔记</button>`);
+  const tabs=`<div class="segmented notes-tabs" role="tablist" aria-label="我的笔记">${[['notes',`条文 ${notes.length}`],['overall',`章节与部分 ${overall.length}`],['pending',`待核清单 ${pending.length}`],['methods','方法回顾']].map(([key,text])=>`<button role="tab" data-action="notes-tab" data-tab="${key}" class="${tab===key?'active':''}" aria-selected="${tab===key}">${text}</button>`).join('')}</div>`;
+  const head=pageHead('我的笔记',`${notes.length+state.materialRelations.filter(r=>r.scope.kind!=='articles'&&r.destination==='note').length} 则。每则笔记保留写下时所据的文本年份和原文位置。`,`<button class="btn" data-action="study-export">${icon('download')}导出笔记</button>`);
+  if(tab==='overall')return `${head}${tabs}<section class="overall-notes">${overall.length?overall.sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).map(relationCard).join(''):'<div class="big-empty"><h3>为一章、一节或自定部分写笔记</h3><p>在体系阅读中，点标题下的笔记按钮即可。</p><button class="btn" data-action="nav" data-view="outline">去体系阅读</button></div>'}</section>`;
   if(tab==='pending')return `${head}${tabs}${renderPending(pending)}`;
   if(tab==='methods')return `${head}${tabs}${renderMethodReview()}`;
   let lastUnit=null;
-  const card=n=>{const heading=sort==='article'&&n.unitId!==lastUnit?`<h3 class="notes-unit-heading">${esc(label(M.get(n.unitId),n.year))}</h3>`:'';lastUnit=n.unitId;return `${heading}<article class="saved-note ${noteKind(n)[0]}"><div class="annotation-meta"><span>${noteKind(n)[1]} · ${n.year} 年文本</span>${noteDates(n,sort)}</div><h3><button class="text-btn note-place" data-action="goto-note" data-id="${n.id}">${esc(label(M.get(n.unitId),n.year))}</button></h3>${n.anchors.length?`<blockquote>${esc(anchorSummary(n.anchors))}</blockquote>`:''}${n.quote?`<blockquote>${esc(n.quote)}</blockquote>`:''}${noteDetails(n)}<p>${noteHtml(n.text)}</p></article>`;};
+  const card=n=>{const heading=sort==='article'&&n.unitId!==lastUnit?`<h3 class="notes-unit-heading">${esc(label(M.get(n.unitId),n.year))}</h3>`:'';lastUnit=n.unitId;return `${heading}<article class="saved-note ${noteKind(n)[0]}"><div class="annotation-meta"><span>${noteKind(n)[1]} · ${n.year} 年文本</span>${noteDates(n,sort)}</div><h3><button class="text-btn note-place" data-action="goto-note" data-id="${n.id}">${esc(label(M.get(n.unitId),n.year))}</button></h3>${n.anchors.length?`<blockquote>${esc(anchorSummary(n.anchors))}</blockquote>`:''}${n.quote?`<blockquote>${esc(n.quote)}</blockquote>`:''}${noteDetails(n)}<p>${noteHtml(n.text)}</p>${shareButton(n)}</article>`;};
   return `${head}${tabs}<div class="notes-toolbar"><label>排序<select id="note-sort">${NOTE_SORTS.map(([k,t])=>`<option value="${k}" ${k===sort?'selected':''}>${t}</option>`).join('')}</select></label></div>${notes.length?`<div class="notes-grid ${sort==='article'?'by-article':''}">${notes.map(card).join('')}</div>`:'<div class="big-empty"><h3>还没有笔记</h3><p>可以为一条、一个自然段写笔记，也可以只选其中几个词。</p><button class="btn primary" data-action="nav" data-view="reader">开始研读</button></div>'}`;
 }
 // Everything still awaiting verification, gathered in one place for periodic review.
@@ -322,22 +349,22 @@ function pendingItems(){
   const items=[],marked=n=>/待核/.test((n.question||'')+n.text);
   for(const n of state.notes){
     const reasons=[];
-    if(n.ai&&n.ai.verification!=='reviewed')reasons.push('智能辅助建议，尚未核对来源');
+    if(n.ai&&n.ai.verification!=='reviewed')reasons.push('AI助手建议，尚未核对来源');
     if(marked(n))reasons.push('笔记中标有“待核”');
     if(reasons.length)items.push({group:'notes',title:label(M.get(n.unitId),n.year),text:n.question||n.text,reason:reasons.join('；'),action:`data-action="goto-note" data-id="${n.id}"`,time:n.updatedAt});
     else if(n.imported)items.push({group:'imported',title:label(M.get(n.unitId),n.year),text:n.text,reason:'讲义原话，其中的事实、数据和引文待核',action:`data-action="goto-note" data-id="${n.id}"`,time:n.updatedAt});
   }
   for(const m of state.materials)if(m.verification!=='已核对原文')items.push({group:'materials',title:m.title,text:m.reason||m.question||'',reason:`材料 · ${label(M.get(m.unitId),m.year)}`,action:`data-action="goto-materials" data-unit="${m.unitId}" data-year="${m.year}"`,time:m.updatedAt||m.createdAt});
-  for(const r of state.materialRelations)if(r.ai&&r.ai.verification!=='reviewed')items.push({group:'materials',title:r.question||r.title||'材料关联',text:r.text||'',reason:'智能辅助关联，尚未核对',action:'data-action="relation-tab" data-tab="records"',time:r.updatedAt});
+  for(const r of state.materialRelations)if(r.ai&&r.ai.verification!=='reviewed')items.push({group:'materials',title:r.question||r.title||'材料关联',text:r.text||'',reason:'AI助手关联，尚未核对',action:'data-action="relation-tab" data-tab="records"',time:r.updatedAt});
   for(const u of state.updates)if(u.status==='pending')items.push({group:'candidates',title:u.title,text:u.summary||u.excerpt||'',reason:'检索摘记，尚未处理',action:'data-action="open-material-tab" data-tab="manual"',time:u.createdAt||''});
-  for(const p of service.proposals||[])if(p.status==='pending')items.push({group:'candidates',title:p.question||'助手建议',text:p.text||'',reason:'助手建议，等待审阅',action:'data-action="relation-candidates"',time:p.createdAt||''});
+  for(const p of service.proposals||[])if(p.status==='pending')items.push({group:'candidates',title:p.question||'AI助手建议',text:p.text||'',reason:'AI助手建议，等待审阅',action:'data-action="relation-candidates"',time:p.createdAt||''});
   return items;
 }
 function renderPending(items){
   const groups=[['notes','笔记'],['materials','材料与关联'],['candidates','建议与摘记'],['imported','讲义笔记']];
   const row=x=>`<li><button class="pending-item" ${x.action}><strong>${esc(x.title)}</strong><span>${esc(String(x.text).slice(0,90))}</span><small>${esc(x.reason)}${x.time?` · ${date(x.time)}`:''}</small></button></li>`;
   const body=groups.map(([key,name])=>{const list=items.filter(x=>x.group===key);if(!list.length)return '';const inner=`<ul class="pending-list">${list.map(row).join('')}</ul>`;return key==='imported'?`<details class="pending-group"><summary><h3>${name}</h3><span class="pill">${list.length}</span><span class="small muted">导入时整体标为待核，可逐条核对后修改</span></summary>${inner}</details>`:`<section class="pending-group"><div class="row"><h3>${name}</h3><span class="pill">${list.length}</span></div>${inner}</section>`;}).join('');
-  return `<p class="page-note">在笔记中写上“待核”二字，这则笔记就会列在这里；核对后删去这两个字即可。智能辅助的建议、未核对原文的材料和尚未处理的摘记也一并列出。</p>${body||'<div class="big-empty"><h3>没有待核的内容</h3><p>写笔记时，一时无法核实的事实、数据或引文，可以注明“待核”，以后在这里集中回查。</p></div>'}`;
+  return `<p class="page-note">在笔记中写上“待核”二字，这则笔记就会列在这里；核对后删去这两个字即可。AI助手的建议、未核对原文的材料和尚未处理的摘记也一并列出。</p>${body||'<div class="big-empty"><h3>没有待核的内容</h3><p>写笔记时，一时无法核实的事实、数据或引文，可以注明“待核”，以后在这里集中回查。</p></div>'}`;
 }
 // A look back at how one's notes use the four methods of interpretation; it describes, it does not score.
 function renderMethodReview(){
@@ -358,7 +385,7 @@ function renderTerms(){
 
 function renderUpdates(){
   const pending=state.updates.filter(u=>u.status==='pending');
-  return `${pageHead('待处理材料','先阅读和判断，再收入自己的笔记。',`<button class="btn primary" data-action="add-update">${icon('plus')}收录材料</button>`)}<div class="update-layout"><section>${pending.length?pending.map(u=>`<article class="update-card"><span class="pill warm">${esc(u.type)} · 待判断</span><h3>${esc(u.title)}</h3>${u.url?`<a href="${esc(safeUrl(u.url))}" target="_blank" rel="noopener noreferrer">打开来源 ↗</a>`:''}<p>${esc(u.text)}</p><div class="row"><button class="btn primary small" data-action="accept-update" data-id="${u.id}">关联到条文或序言</button><button class="text-btn" data-action="ignore-update" data-id="${u.id}">忽略</button></div></article>`).join(''):'<div class="big-empty"><h3>给新材料留一个入口</h3><p>这里使用手动收录，也可上传文件，或到“智能辅助”配置分析与联网检索。</p><button class="btn" data-action="add-update">添加材料</button></div>'}${state.updates.some(u=>u.status!=='pending')?`<details class="source-note"><summary>已处理的材料</summary>${state.updates.filter(u=>u.status!=='pending').map(u=>`<div>${esc(u.title)} · ${u.status==='accepted'?'已关联':'已忽略'} <button class="text-btn" data-action="restore-update" data-id="${u.id}">放回待判断</button></div>`).join('')}</details>`:''}</section><aside class="update-intro"><h3>先判断，再收入</h3><p>材料先放在这里。选定条文或序言自然段、写明关联理由后再收入。</p><p class="muted">软件不会自动修改条文、笔记或关联。</p></aside></div>`;
+  return `${pageHead('待处理材料','先阅读和判断，再收入自己的笔记。',`<button class="btn primary" data-action="add-update">${icon('plus')}收录材料</button>`)}<div class="update-layout"><section>${pending.length?pending.map(u=>`<article class="update-card"><span class="pill warm">${esc(u.type)} · 待判断</span><h3>${esc(u.title)}</h3>${u.url?`<a href="${esc(safeUrl(u.url))}" target="_blank" rel="noopener noreferrer">打开来源 ↗</a>`:''}<p>${esc(u.text)}</p><div class="row"><button class="btn primary small" data-action="accept-update" data-id="${u.id}">关联到条文或序言</button><button class="text-btn" data-action="ignore-update" data-id="${u.id}">忽略</button></div></article>`).join(''):'<div class="big-empty"><h3>给新材料留一个入口</h3><p>这里使用手动收录，也可上传文件，或到“AI助手”配置分析与联网检索。</p><button class="btn" data-action="add-update">添加材料</button></div>'}${state.updates.some(u=>u.status!=='pending')?`<details class="source-note"><summary>已处理的材料</summary>${state.updates.filter(u=>u.status!=='pending').map(u=>`<div>${esc(u.title)} · ${u.status==='accepted'?'已关联':'已忽略'} <button class="text-btn" data-action="restore-update" data-id="${u.id}">放回待判断</button></div>`).join('')}</details>`:''}</section><aside class="update-intro"><h3>先判断，再收入</h3><p>材料先放在这里。选定条文或序言自然段、写明关联理由后再收入。</p><p class="muted">软件不会自动修改条文、笔记或关联。</p></aside></div>`;
 }
 // The search box finds articles (by number or words), and everything the reader wrote: notes, materials,
 // material notes, terms and parts. Results are grouped by kind.
@@ -369,8 +396,9 @@ function renderSearch(){
   const units=q?M.units.filter(u=>ref?u.id===ref&&ver(u).exists:ver(u).exists&&has(u.label,ver(u).label,M.subtitle(state,u.id),...ver(u).paragraphs)):[];
   const groups=ref||!q?[]:[
     ['笔记',state.notes.filter(n=>has(n.text,n.question,n.quote)).map(n=>[`data-action="goto-note" data-id="${n.id}"`,`${label(M.get(n.unitId),n.year)} · ${n.year} 年`,excerpt(n.question,n.text,n.quote)])],
+    ['章节与部分笔记',state.materialRelations.filter(r=>r.studyNote&&has(r.question,r.text,scopeTitle(r.scope))).map(r=>[`data-action="study-view" data-id="${r.id}"`,scopeTitle(r.scope),excerpt(r.question,r.text)])],
     ['材料',[...state.materials.filter(m=>has(m.title,m.reason,m.sourceText,m.question)).map(m=>[`data-action="goto-materials" data-unit="${m.unitId}" data-year="${m.year}"`,`${m.title} · ${label(M.get(m.unitId),m.year)}`,excerpt(m.reason,m.question,m.sourceText,m.title)]),
-      ...state.materialRelations.filter(r=>has(r.title,r.text,r.question,r.sourceText)).map(r=>[`data-action="relation-record" data-id="${r.id}"`,r.question||r.title||'材料关联',excerpt(r.text,r.question,r.sourceText,r.title)])]],
+      ...state.materialRelations.filter(r=>!r.studyNote&&has(r.title,r.text,r.question,r.sourceText)).map(r=>[`data-action="relation-record" data-id="${r.id}"`,r.question||r.title||'材料关联',excerpt(r.text,r.question,r.sourceText,r.title)])]],
     ['词条',state.terms.filter(t=>has(t.name,t.text)).map(t=>[`data-action="term-open" data-id="${t.id}"`,`[[${t.name}]]`,excerpt(t.text,t.name)])],
     ['部分',state.groups.filter(g=>has(g.name,g.description)).map(g=>[`data-action="open-group" data-id="${g.id}"`,g.name,excerpt(g.description,g.name)])],
   ].filter(([,list])=>list.length);
@@ -387,10 +415,11 @@ function showModal(title, content) {
   if(!wasOpen) modalReturnFocus=document.activeElement;
   modal.innerHTML=`<div class="modal-head"><h2 id="modal-title">${esc(title)}</h2><button class="icon-btn" data-action="close" aria-label="关闭">${icon('close')}</button></div><div class="modal-body">${content}</div>`;
   if(!wasOpen) modal.showModal();
+  modal.scrollTop=0;
   updateSelectionTools();
 }
 // Android back key: close the dialog first, then return to 体系阅读; false lets the shell leave the app.
-function androidBack(){if(modal.open){closeModal();return true;}if(ui.view!=='outline'){ui.view='outline';render();return true;}return false;}
+function androidBack(){if(modal.open){closeModal();return true;}if(ui.view==='outline'&&ui.outlineSelect){ui.outlineSelect=false;ui.outlineMode=ui.previousMode||'text';ui.structureSelection=[];render();return true;}if(ui.view!=='outline'){ui.view='outline';render();return true;}return false;}
 function closeModal() { modal.close(); if(modalReturnFocus?.isConnected) modalReturnFocus.focus(); }
 // Table of contents: the top level (章; 编 in larger codes) as tabs, deeper levels as folding headings.
 // Typing in the box searches every article of the year, by number, label or 条旨.
@@ -492,14 +521,40 @@ async function copyText(text,message){
   catch{const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';(modal.open?modal:document.body).appendChild(area);area.select();const ok=document.execCommand('copy');area.remove();if(!ok){toast('浏览器不允许复制，请手动选择文字。');return;}}
   toast(message);
 }
-function showShare(){showDiscussionEditor(null,state.notes.filter(n=>n.unitId===state.current&&n.year===state.year).map(n=>n.id));}
 // App shells save files and copy text natively: Android (维护工具/制作安卓测试版.py) exposes window.FadianAndroid,
 // the Windows app (维护工具/windows-app) exposes window.FadianShell. saveText may return a message or a Promise of one.
 const SHELL=window.FadianShell||window.FadianAndroid||null;
 // Editions that never reach the local service: '安卓版', 'Windows 版' or '网页版'; '' for the PC&Mac 通用版 page.
 // The Mac app (维护工具/mac-app) also exposes FadianShell, but runs the local service: FadianShell.localService.
-function serviceFreeEdition(){return window.FadianAndroid?'安卓版':window.FadianShell&&!window.FadianShell.localService?(window.FadianShell.edition||'Windows 版'):document.querySelector('meta[name="fadian-web-routes"]')?'网页版':location.protocol==='file:'||/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)?'':'网页版';}
-function download(name,content,type){if(content instanceof Blob&&SHELL?.saveBytes){content.arrayBuffer().then(buffer=>{const bytes=new Uint8Array(buffer);let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return SHELL.saveBytes(name,btoa(binary));}).then(toast,error=>toast('保存失败：'+(error?.message||error)));return;}if(SHELL?.saveText&&!(content instanceof Blob)){Promise.resolve(SHELL.saveText(name,String(content),type)).then(toast,error=>toast('保存失败：'+(error?.message||error)));return;}const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);toast('文件已生成，请查看浏览器下载。');}
+function serviceFreeEdition(){return OfflineShelf?'单文件离线版':CODEX.personal?'自建法典（本机）':window.FadianAndroid?'安卓版':window.FadianShell&&!window.FadianShell.localService?(window.FadianShell.edition||'Windows 版'):document.querySelector('meta[name="fadian-web-routes"]')?'网页版':location.protocol==='file:'||/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)?'':'网页版';}
+// A save dialog or browser download request is not proof that a file reached disk.
+async function download(name,content,type,backupKeys=[],snapshot=Date.now()){
+  let message='',result='requested';
+  try{
+    if(content instanceof Blob&&SHELL?.saveBytes){
+      const bytes=new Uint8Array(await content.arrayBuffer());
+      let binary='';
+      for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+      message=String(await SHELL.saveBytes(name,btoa(binary))||'');
+    }else if(SHELL?.saveText&&!(content instanceof Blob)){
+      message=String(await SHELL.saveText(name,String(content),type)||'');
+    }else{
+      const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');
+      try{a.href=url;a.download=name;document.body.appendChild(a);a.click();}
+      finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
+      message='文件已生成，请查看浏览器下载。';
+    }
+    if(/^已保存/.test(message))result='saved';
+    else if(/^已取消/.test(message))result='cancelled';
+    else if(!/^(已交给所选应用|请选择保存位置|文件已生成)/.test(message))result='failed';
+  }catch(error){message='保存失败：'+(error?.message||error);result='failed';}
+  toast(message||'未收到保存结果，请核对文件。');
+  if(backupKeys.length){
+    if(result==='saved')recordBackup(backupKeys,snapshot);
+    if(result==='requested')verifyBackup(name,backupKeys,snapshot);
+  }
+  return result;
+}
 function exportMarkdown(){
   const lines=['# 我的法典笔记','',`导出日期：${date(now())}`,''];
   for(const n of state.notes){lines.push(`## ${label(M.get(n.unitId),n.year)} · ${n.year} 年`,'');if(n.anchors.length)lines.push(`定位：${anchorSummary(n.anchors)}`,'');if(n.quote)lines.push('> '+n.quote.replace(/\n/g,'\n> '),'');lines.push(n.question?`解释问题：${n.question}`:'',n.methods?.length?`解释方法：${M.methodLabels(n.methods).join('、')}`:'',n.text,'',n.source?`来源：${n.source.file} 第${n.source.page}页；原文：${n.source.excerpt}`:'','正文快照：','',...n.textSnapshot,'');}
@@ -523,7 +578,7 @@ document.addEventListener('click',event=>{
   const el=event.target.closest('[data-action]');if(!el||el.disabled)return;
   const action=el.dataset.action,unitId=el.dataset.unit,id=el.dataset.id;
   try{switch(action){
-    case 'nav':if(modal.open)closeModal();ui.view=el.dataset.view;ui.search='';ui.selection=[];if(ui.view==='practice'&&!ui.feedId)resetFeed();render();break;
+    case 'nav':if(modal.open)closeModal();if(el.dataset.view==='practice'&&deviceSettings.beginner&&ui.view!=='practice'){ui.feedPool='daily';ui.feedId=null;}ui.view=el.dataset.view;ui.search='';ui.selection=[];if(ui.view==='practice'&&(!ui.feedId||!feedPool().includes(ui.feedId)))resetFeed();render();break;
     case 'more-nav':showMoreNav();break;
     case 'summary':{const go=el.dataset.go;if(go==='notes'){ui.view='notes';ui.notesTab='notes';}else if(go==='links'){ui.view='terms';ui.relationTab='concepts';}else{ui.view='outline';ui.outlineSide='groups';}render();break;}
     case 'cite':showCite(ui.selection);break;
@@ -542,7 +597,6 @@ document.addEventListener('click',event=>{
     case 'read-year':readUnit(unitId||state.current,Number(el.dataset.year));break;
     case 'reader-prev':readerStep(-1);break;case 'reader-next':readerStep(1);break;
     case 'text-mode':ui.history=el.dataset.mode!=='text';ui.historyView=el.dataset.mode==='combined'?'combined':'timeline';ui.words=false;ui.selection=[];render();break;
-    case 'toggle-changes':ui.changes=!ui.changes;ui.words=false;ui.selection=[];render();break;
     case 'toggle-words':ui.words=!ui.words;ui.history=false;ui.selection=[];render();break;
     case 'word':toggleWord(el);break;case 'link-word':toggleWord(el,'link');break;case 'cross-word':toggleCrossWord(el);break;
     case 'anchor':{const a=M.anchor(unitId,Number(el.dataset.year),Number(el.dataset.block),Number(el.dataset.start),Number(el.dataset.end));ui.selection=[a];ui.rail='links';render();break;}
@@ -569,14 +623,13 @@ document.addEventListener('click',event=>{
     case 'feed-read':readUnit(ui.feedId);break;case 'feed-note':readUnit(ui.feedId,state.year,'mine');break;
     case 'add-material':showMaterial();break;case 'add-update':showUpdate();break;case 'accept-update':showMaterial(id);break;
     case 'ignore-update':case 'restore-update':{const u=state.updates.find(x=>x.id===id);if(u)u.status=action==='ignore-update'?'ignored':'pending';persist();render();break;}
-    case 'share':showShare();break;
-    case 'export-json':download(`${CODEX.id==='cn-constitution'?'法典笔记备份':'法典笔记备份-'+CODEX.short}_${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({...state,exportedAt:now()},null,2),'application/json;charset=utf-8');break;
-    case 'export-json-files':localFiles.exportAll().then(files=>download(`${CODEX.id==='cn-constitution'?'法典笔记备份':'法典笔记备份-'+CODEX.short}_含附件_${new Date().toISOString().slice(0,10)}.json`,JSON.stringify({...state,exportedAt:now(),attachmentFiles:files}),'application/json;charset=utf-8'),error=>toast(error.message));break;
+    case 'export-json':download(`${CODEX.id==='cn-constitution'?'法典笔记备份':'法典笔记备份-'+CODEX.short}_${new Date().toISOString().slice(0,10)}.json`,bookBackup(),'application/json;charset=utf-8',[KEY]);break;
+    case 'export-json-files':localFiles.exportAll().then(files=>download(`${CODEX.id==='cn-constitution'?'法典笔记备份':'法典笔记备份-'+CODEX.short}_含附件_${new Date().toISOString().slice(0,10)}.json`,bookBackup(files),'application/json;charset=utf-8',[KEY])).catch(error=>toast(error.message));break;
     case 'export-md':exportMarkdown();break;
     case 'export-unreadable':download('法典笔记_未能读取的原始记录.txt',unreadableBackup||'','text/plain;charset=utf-8');break;
     case 'import-json':{const input=document.getElementById('import-file');input.value='';input.click();break;}
     case 'reset':showModal('清空此浏览器中的记录？','<p>这会清空此浏览器中的笔记、词条、关联、材料和复习安排。请先导出备份。旧版存储不受影响。</p><div class="modal-actions"><button class="btn" data-action="close">取消</button><button class="btn accent" data-action="confirm-reset">确认清空</button></div>');break;
-    case 'confirm-reset':state=M.fresh();unreadableBackup=null;persist();closeModal();ui.view='reader';ui.rail='mine';ui.selection=[];ui.feedId=null;render();break;
+    case 'confirm-reset':localStorage.removeItem(KEY+'-chapter-drafts');state=M.fresh();unreadableBackup=null;persist();closeModal();ui.view='reader';ui.rail='mine';ui.selection=[];ui.feedId=null;render();break;
   }}catch(error){toast(error.message||'操作未完成，请重试。');}
 });
 document.addEventListener('input',event=>{
@@ -599,11 +652,17 @@ document.addEventListener('change',async event=>{
       // A backup with attachments (导出数据（含附件）) may be larger; one with notes only stays under 25 MB.
       if(file.size>200*1024*1024)throw Error('备份超过 200 MB，不能导入。');
       let data;try{data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));}catch{throw Error('这不是法典笔记导出的 JSON 备份，或者文件已损坏。');}
+      el.value='';
+      if(data?.format==='fadian-shelf/1'||data?.personalRecord||(data?.scopeDrafts&&data.bookId===CODEX.id)){await inspectLibrary(data);return;}
       if(!data||typeof data!=='object'||data.schemaVersion===undefined&&!Array.isArray(data.notes))throw Error('这不是法典笔记导出的 JSON 备份。');
       let adopted='';if(data.bookId&&data.bookId!==CODEX.id&&data.schemaVersion===2&&CODEX.accepts&&data.bookId in CODEX.accepts){adopted=(DATA.codes||[]).find(c=>c.id===data.bookId)?.short||'另一部法典';data=rebaseBackup(data,CODEX.accepts[data.bookId],CODEX.id);}
       if(data.bookId&&data.bookId!==CODEX.id){const other=(DATA.codes||[]).find(c=>c.id===data.bookId);throw Error(`这是${other?other.short:'另一部法典'}的备份。请先切换到${other?other.short:'对应的法典'}，再导入。`);}
       const files=data.attachmentFiles;delete data.attachmentFiles;
-      const result=M.merge(state,data);state=result.state;persist();
+      if(files)checkAttachments(files);
+      const result=M.merge(state,data);
+      if(!confirm(mergeSummary(CODEX.short,result,files?.length||0,state,data)+'\n确定合并到当前法典吗？'))return;
+      const previous=state;state=result.state;persist();
+      if(!storageAvailable){state=previous;throw Error('本机空间不足或原记录无法覆盖，已停止导入。');}
       let restored=0;if(Array.isArray(files)&&files.length){if(service.connected)toast('这份备份中的附件需在网页版或应用版中恢复；电脑完整版请用目录备份。');else{restored=await localFiles.importAll(files);await loadLocalFiles();}}
       closeModal();render();toast(`${adopted?`已把${adopted}的笔记并入${CODEX.short}。`:''}${state.parked.length?`有 ${state.parked.length} 条记录所在的条文不在这部法典中，已暂存（见“导出同步”）。`:''}已合并：新增 ${result.added} 条，更新 ${result.updated} 条${result.conflicts?`；有 ${result.conflicts} 条两边都改过，已采用较新的一版，较早的一版在修改记录中或已另行保留`:''}${restored?`；恢复附件 ${restored} 份`:''}。`);
     }

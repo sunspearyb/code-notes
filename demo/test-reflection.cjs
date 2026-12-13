@@ -23,7 +23,7 @@ const stable=JSON.stringify(s);assert.throws(()=>M.acceptProposal(s,{...p,id:'li
 M.acceptProposal(s,{...p,id:'link-proposal',proposalKind:'link'},{...fields,scope:{kind:'articles',year:2018,unitIds:['a37','a40']},verified:true});assert.equal(s.links.length,1);
 const manual=M.addNote(s,{unitId:'a38',year:2018,text:'自己的初稿'});M.addNote(s,{unitId:'a38',year:2018,editId:manual.id,text:'自己的修改'});assert.equal(manual.history[0].text,'自己的初稿');assert.equal(manual.ai,undefined);
 const bad=JSON.parse(JSON.stringify(s));bad.notes[0].history[0].text=42;assert.throws(()=>M.migrate(bad));
-const person=M.addPerson(s,'测试成员');const discussion=M.saveDiscussion(s,{title:'只分享选中的当前笔记',question:'',noteIds:[n.id],members:[{personId:person.id,role:'read'}]});assert.equal(discussion.notes[0].text,n.text);assert.equal(discussion.notes[0].ai.original,undefined);assert.equal(discussion.notes[0].history,undefined);
+assert.equal(M.saveDiscussion,undefined,'No discussion editor in single-user notebooks');
 M.validate(s);
 const disk=M.fresh();const draft=M.addNote(disk,{unitId:'a37',year:2018,text:'上次已保存的文本'});const local=M.migrate(JSON.parse(JSON.stringify(disk)));
 M.addNote(local,{unitId:'a37',year:2018,editId:draft.id,text:'尚未写入本机文件的新文本'});

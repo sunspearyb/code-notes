@@ -38,9 +38,13 @@ const localFiles=(()=>{
       const method=view.getUint16(at+10,true),size=view.getUint32(at+20,true),nameLen=view.getUint16(at+28,true),extra=view.getUint16(at+30,true),comment=view.getUint16(at+32,true),local=view.getUint32(at+42,true);
       if(utf.decode(bytes.subarray(at+46,at+46+nameLen))===name){
         const start=local+30+view.getUint16(local+26,true)+view.getUint16(local+28,true),raw=bytes.subarray(start,start+size);
+        if(view.getUint32(at+24,true)>32*1024*1024||raw.length!==size)throw Error('文档内容过大或不完整。');
         if(method===0)return raw;
         if(method!==8||typeof DecompressionStream!=='function')throw Error('这个浏览器不能解压 DOCX');
-        return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+        const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+        const parts=[];let total=0;for(;;){const {done,value}=await stream.read();if(done)break;
+          total+=value.length;if(total>32*1024*1024){await stream.cancel();throw Error('解压后的正文过大。');}parts.push(value);}
+        return new Uint8Array(await new Blob(parts).arrayBuffer());
       }
       at+=46+nameLen+extra+comment;
     }
@@ -60,6 +64,19 @@ const localFiles=(()=>{
     return ['','图片已保存，不能识别其中的文字，请自己补充摘记'];
   }
   return {
+    async legalText(file){
+      if(!file.size||file.size>LOCAL_FILE_MAX)throw Error('请选择非空文件，限 16 MB。');
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      if(/\.docx$/i.test(file.name))return docxText(bytes);
+      if(!/\.(txt|md)$/i.test(file.name))throw Error('请选择 TXT、Markdown 或 DOCX。扫描件请先识别并校对。');
+      const [text]=decodeText(bytes);if(!text)throw Error('未识别编码。请另存为 UTF-8 文本。');
+      if(!/\.md$/i.test(file.name))return text;
+      // Strip Markdown only at structural boundaries, leaving ordinary paragraphs intact.
+      const marker='第[零〇一二两三四五六七八九十百千0-9 \\t　]+(?:分编|编|章|节|条(?:之[零〇一二两三四五六七八九十百千0-9]+)?)';
+      return text.replace(/^[ \t]{0,3}#{1,6}[ \t　]+/gm,'')
+        .replace(new RegExp('^([*]{2}|__)('+marker+')\\1','gm'),'$2')
+        .replace(new RegExp('^([*]{2}|__)('+marker+'[^\\r\\n]*?)\\1[ \\t]*\\r?$','gm'),'$2');
+    },
     async list(){return (await tx('readonly',s=>req(s.index('book').getAll(KEY)))).map(meta).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));},
     async get(id){const r=await tx('readonly',s=>req(s.get(id)));if(!r||r.book!==KEY)throw Error('附件不在这台设备上。可能是在其他设备上传的：请在那台设备导出“含附件”的备份，再在这里导入。');return r;},
     async add(file){
@@ -75,19 +92,19 @@ const localFiles=(()=>{
     },
     async remove(id){const r=await this.get(id);await tx('readwrite',s=>req(s.delete(id)));return meta(r);},
     // For the JSON backup: the files with their bytes in base64.
-    async exportAll(){
-      const all=await tx('readonly',s=>req(s.index('book').getAll(KEY)));
+    async exportAll(book=KEY){
+      const all=await tx('readonly',s=>req(s.index('book').getAll(book)));
       return all.map(r=>{const bytes=new Uint8Array(r.data);let bin='';for(let i=0;i<bytes.length;i+=32768)bin+=String.fromCharCode(...bytes.subarray(i,i+32768));return {...meta(r),content:btoa(bin)};});
     },
     // Restores files a backup carries; ones already here (same id or same content) are skipped.
-    async importAll(list){
+    async importAll(list,book=KEY){
       if(!Array.isArray(list))return 0;
-      const have=await tx('readonly',s=>req(s.index('book').getAll(KEY)));let added=0;
+      const have=await tx('readonly',s=>req(s.index('book').getAll(book)));let added=0;
       for(const f of list){
         if(!f||!/^[a-f0-9]{32}$/.test(f.id)||typeof f.content!=='string'||have.some(r=>r.id===f.id||r.sha256===f.sha256))continue;
         const bin=atob(f.content),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
         if(bytes.length>LOCAL_FILE_MAX)continue;
-        await tx('readwrite',s=>req(s.put({id:f.id,book:KEY,name:String(f.name||'附件').slice(-180),size:bytes.length,sha256:f.sha256||'',text:String(f.text||'').slice(0,160000),extraction:String(f.extraction||''),url:String(f.url||''),sourceKind:'upload',createdAt:f.createdAt||now(),data:bytes.buffer})));
+        await tx('readwrite',s=>req(s.add({id:f.id,book,name:String(f.name||'附件').slice(-180),size:bytes.length,sha256:f.sha256||'',text:String(f.text||'').slice(0,160000),extraction:String(f.extraction||''),url:String(f.url||''),sourceKind:'upload',createdAt:f.createdAt||now(),data:bytes.buffer})));
         added++;
       }
       return added;

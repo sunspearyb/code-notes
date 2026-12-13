@@ -33,7 +33,7 @@ function relatedBlock(unit){
   if(!laws.length&&!own.length&&!cross.length&&!back.length&&!d.length)return `<p class="address-line">${tools}</p>`;
   const strict=d.filter(x=>x.strict).length;
   return `<details class="revision-source related-source" ${laws.length+own.length?'':'open'}><summary><span class="pill">${esc(M.categories()[RELATED_KEY]?.name||'相关条文')}</span>${laws.length+own.length?`关联 ${laws.length+own.length} 部法律`:RELATED_KEY?'尚未关联法律':`${cross.length+back.length} 项跨法典关联`}${d.length?` · ${strict?`${strict} 处“由法律规定”`:`${d.length} 处依照法律`}`:''}</summary>
-  ${laws.length?`<p class="related-laws">${laws.map(lawLink).join('、')}</p><p class="note-source">据法工委《现行有效法律目录》“宪法相关法”，与本条的对应由 Claude 拟定${laws.every(l=>l.status==='已核对')?'，已核对':'，待核'}；只到法律为止。</p>`:''}
+  ${laws.length?`<p class="related-laws">${laws.map(lawLink).join('、')}</p><p class="note-source">据法工委《现行有效法律目录》“宪法相关法”，与本条的对应由 AI助手拟定${laws.every(l=>l.status==='已核对')?'，已核对':'，待核'}；只到法律为止。</p>`:''}
   ${own.length?`<p class="related-laws">${own.map(r=>r.url?`<a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a>`:esc(r.title)).join('、')}</p><p class="note-source">自己记录的相关法律。</p>`:''}
   ${cross.length?`<p class="related-laws">${cross.map(r=>crossButton(r)).join('、')}</p><p class="note-source">跨法典关联。</p>`:''}
   ${back.length?`<ul class="cross-back">${back.map(r=>`<li><button class="text-btn" data-action="cross-open" data-code="${esc(r.codeName)}" data-ref="${esc(r.from[0]?.unitId||'')}" data-unit-id="1">${esc(r.code+(r.from.map(f=>f.label).join('、')||''))}</button>${r.text?`<span>${esc(r.text)}</span>`:''}</li>`).join('')}</ul><p class="note-source">其他法典的笔记中关联到本条的记录；在那部法典中修改。</p>`:''}
@@ -50,22 +50,29 @@ function assistantQuestion(unit,phrase){
 }
 function showDelegation(unit,phrase,strict){
   const laws=officialLaws(unit.id),own=ownRelated(unit.id);
-  showModal(`${unitName(unit)} · “${phrase}”`,`<p>${strict?'这是宪法明确要求<strong>以法律规定</strong>的事项。':'这是宪法要求<strong>依照法律</strong>行使或者保护的事项。'}哪些法律作出了规定，可以自己查找，也可以请助手帮你找；找到后记录下来，写明关系。</p>
+  showModal(`${unitName(unit)} · “${phrase}”`,`<p>${strict?'这是宪法明确要求<strong>以法律规定</strong>的事项。':'这是宪法要求<strong>依照法律</strong>行使或者保护的事项。'}哪些法律作出了规定，可以自己查找，也可以请AI助手帮你找；找到后记录下来，写明关系。</p>
   ${laws.length+own.length?`<h3 class="subheading">已关联的法律</h3><p class="related-laws">${[...laws.map(lawLink),...own.map(r=>r.url?`<a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a>`:esc(r.title))].join('、')}</p>${laws.length?'<p class="note-source">关联到本条，未必对应这一处字句；只到法律为止，具体条款请自己查看。</p>':''}`:'<p class="hint-panel">这本笔记中，本条还没有关联任何法律。这不等于没有立法。</p>'}
-  <div class="modal-actions spread"><a class="btn" href="${esc(RELATED?.database?.url||'https://flk.npc.gov.cn/')}" target="_blank" rel="noopener noreferrer">到国家法律法规数据库查找</a><button class="btn" data-action="copy-question" data-unit="${unit.id}" data-phrase="${esc(phrase)}">复制给助手的问题</button><button class="btn primary" data-action="related-new" data-unit="${unit.id}">记录找到的法律</button></div>
-  <p class="note-source">“复制给助手的问题”会把条文和要查找的事项写成一段话，可以粘贴给你常用的助手。助手的回答要到数据库中逐一核实。</p>`);
+  <div class="modal-actions spread"><a class="btn" href="${esc(RELATED?.database?.url||'https://flk.npc.gov.cn/')}" target="_blank" rel="noopener noreferrer">到国家法律法规数据库查找</a><button class="btn" data-action="copy-question" data-unit="${unit.id}" data-phrase="${esc(phrase)}">复制给AI助手的问题</button><button class="btn primary" data-action="related-new" data-unit="${unit.id}">记录找到的法律</button></div>
+  <p class="note-source">“复制给AI助手的问题”会把条文和要查找的事项写成一段话，可以粘贴给你常用的AI助手。AI助手的回答要到数据库中逐一核实。</p>`);
 }
 
 // ---------- Fixed addresses and links between codes ----------
 function addressOf(unitId,codeName=null){
   const code=(DATA.codes||[]).find(c=>c.name===codeName)||null;
   const own=(DATA.codes||[]).find(c=>c.id===CODEX.id);
+  if(OfflineShelf){
+    const target=code||own;
+    return target?.personal?OfflineShelf.href(originalBook.codex.id,target.id,unitId):OfflineShelf.href(target?.id||CODEX.id,'',unitId);
+  }
   const hash='#'+unitId;
   if(!code||code===own)return location.href.split('#')[0]+hash;
   return codeHref(code)+hash;
 }
 // Where another code's page lives: next to this page in the PC&Mac folder, or in its own folder of the website.
 function codeHref(code){
+  if(OfflineShelf)return code.personal?OfflineShelf.href(originalBook.codex.id,code.id):OfflineShelf.href(code.id);
+  if(code.personal){const u=new URL(location.href);u.searchParams.set('law',code.id);u.hash='';return u.href;}
+  if(CODEX.personal&&code.id===originalBook.codex.id){const u=new URL(location.href);u.searchParams.delete('law');u.hash='';return u.href;}
   const own=(DATA.codes||[]).find(c=>c.id===CODEX.id),routes=document.querySelector('meta[name="fadian-web-routes"]');
   if(routes){const target=JSON.parse(routes.content)[code.id];if(target)return new URL(target,location.href).href;}
   if(serviceFreeEdition()==='网页版'){const root=new URL(own?.webFolder?'../':'./',location.href);return new URL(code.webFolder?code.webFolder+'/':'./',root).href;}
@@ -78,8 +85,11 @@ function crossNames(codex){return [codex.name,codex.short,...(codex.citation?.al
 function crossMatches(codex,text){const q=String(text||'').replace(/[《》]/g,'').trim();return !!q&&crossNames(codex).some(n=>q===n||q.includes(n)||n.includes(q));}
 async function crossBook(code){
   if(code.id===CODEX.id)return {...DATA,name:code.name};
+  if(code.personal){const record=PersonalCodes.records(originalBook).find(r=>r.id===code.id);if(!record)throw Error('自建法典已移除。');return PersonalCodes.pack(record,originalBook);}
+  if(CODEX.personal&&code.id===originalBook.codex.id)return {...originalBook,name:code.name};
   if(!crossBooks.has(code.id))crossBooks.set(code.id,(async()=>{
     try{
+      if(OfflineShelf)return {...OfflineShelf.read(code.id),name:code.name};
       const url=codeHref(code);let response;
       try{response=await fetch(url);}catch(error){
         // Each web code has its own service-worker scope. A request from another code may bypass
@@ -137,7 +147,7 @@ function crossLocate(book,code,article){
   return found[0];
 }
 async function crossApi(action,body={}){
-  if(service.connected)return api('cross',{...body,action});
+  if(service.connected&&!DATA.codes.some(b=>b.personal&&(body.code===b.name||body.code===b.short||body.code===b.fullName)))return api('cross',{...body,action});
   const codes=DATA.codes||[];
   if(action==='back'){
     const records=[];
@@ -180,12 +190,18 @@ function crossButton(r){
   return r.url?`<a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:esc(label);
 }
 function openFromAddress(){
-  const hash=decodeURIComponent(location.hash.slice(1));if(!hash)return;
+  let hash;
+  if(OfflineShelf){
+    const entry=OfflineShelf.initial,now=OfflineShelf.route();
+    if(entry.book!==now.book||entry.law!==now.law){location.reload();return;}
+    hash=now.article;
+  }else try{hash=decodeURIComponent(location.hash.slice(1));}catch{return;}
+  if(!hash)return;
   const id=hash.startsWith('ref=')?resolveReference(hash.slice(4)):M.get(hash)?hash:null;
   if(id&&id!==state.current||id&&ui.view!=='reader'){const year=M.get(id).versions[state.year]?.exists?state.year:LATEST;readUnit(id,year,'mine');}
 }
 const readUnitBeforeAddress=readUnit;
-readUnit=function(id,...rest){readUnitBeforeAddress(id,...rest);if(M.get(id)&&location.hash!=='#'+id){try{history.replaceState(null,'','#'+id);}catch{}}};
+readUnit=function(id,...rest){readUnitBeforeAddress(id,...rest);if(OfflineShelf){if(M.get(id))OfflineShelf.remember(id);return;}if(M.get(id)&&location.hash!=='#'+id){try{history.replaceState(null,'','#'+id);}catch{}}};
 addEventListener('hashchange',openFromAddress);
 
 // ---------- 立法实施 view in 体系阅读 ----------
@@ -205,7 +221,7 @@ renderCategoryPage=function(key){
   if(key!==RELATED_KEY||!RELATED)return categoryPageBeforeStatutes(key);
   const records=categoryRecords(key),order=new Map(M.units.map((u,i)=>[u.id,i]));
   const lawCard=l=>`<article class="related-law" data-search-text="${esc(l.title+' '+l.units.map(id=>unitName(M.get(id))).join(' ')+' '+l.note)}"><h4>${lawLink(l)}<small>${esc(l.history.join('，'))}</small></h4>${l.note?`<p>${esc(l.note)}</p>`:''}<div class="row wrap">${[...l.units].sort((a,b)=>order.get(a)-order.get(b)).map(id=>`<button class="text-btn" data-action="goto" data-unit="${id}">${esc(unitName(M.get(id),RELATED.year))}</button>`).join('')}</div></article>`;
-  return `<section class="category-page">${categoryHead(key)}${categoryFilter(M.categories()[key].filterPlaceholder)}<div data-filter-list><h3 class="subheading">${esc(RELATED.source.title)} · 宪法相关法 ${RELATED.laws.length} 件</h3><p class="note-source">来源：<a href="${esc(safeUrl(RELATED.source.url))}" target="_blank" rel="noopener noreferrer">${esc(RELATED.source.publisher)}</a>；链接指向${esc(RELATED.database.name)}。法律与宪法条文的对应由 Claude 拟定，${RELATED.laws.every(l=>l.status==='已核对')?'已核对':'待使用者核对'}，只到法律为止。</p><div class="related-law-list">${RELATED.laws.map(lawCard).join('')}</div><h3 class="subheading">我记录的相关法律</h3>${records.length?`<div class="relation-records">${records.map(relationCard).join('')}</div>`:`<p class="empty">${esc(M.categories()[key].empty||'')}</p>`}</div></section>`;
+  return `<section class="category-page">${categoryHead(key)}${categoryFilter(M.categories()[key].filterPlaceholder)}<div data-filter-list><h3 class="subheading">${esc(RELATED.source.title)} · 宪法相关法 ${RELATED.laws.length} 件</h3><p class="note-source">来源：<a href="${esc(safeUrl(RELATED.source.url))}" target="_blank" rel="noopener noreferrer">${esc(RELATED.source.publisher)}</a>；链接指向${esc(RELATED.database.name)}。法律与宪法条文的对应由 AI助手拟定，${RELATED.laws.every(l=>l.status==='已核对')?'已核对':'待使用者核对'}，只到法律为止。</p><div class="related-law-list">${RELATED.laws.map(lawCard).join('')}</div><h3 class="subheading">我记录的相关法律</h3>${records.length?`<div class="relation-records">${records.map(relationCard).join('')}</div>`:`<p class="empty">${esc(M.categories()[key].empty||'')}</p>`}</div></section>`;
 };
 const relationCardBeforeStatutes=relationCard;
 relationCard=function(r){const html=relationCardBeforeStatutes(r);return r.category==='crosscode'?html.replace('</footer>',`${crossButton(r)}</footer>`):html;};
@@ -215,7 +231,7 @@ document.addEventListener('click',async event=>{
   try{
     switch(el.dataset.action){
       case 'delegation':{const unit=M.get(el.dataset.unit),v=ver(unit,Number(el.dataset.year)),phrase=v.paragraphs[Number(el.dataset.block)].slice(Number(el.dataset.start),Number(el.dataset.end));showDelegation(unit,phrase,STRICT.has(phrase));break;}
-      case 'copy-question':await copyText(assistantQuestion(M.get(el.dataset.unit),el.dataset.phrase),'问题已复制，可以粘贴给助手。');break;
+      case 'copy-question':await copyText(assistantQuestion(M.get(el.dataset.unit),el.dataset.phrase),'问题已复制，可以粘贴给AI助手。');break;
       case 'related-new':if(RELATED_KEY)showCategoryForm(RELATED_KEY,{preset:{scope:{kind:'articles',year:state.year,unitIds:[el.dataset.unit]}}});break;
       case 'crosscode-new':showCategoryForm('crosscode',{preset:{scope:{kind:'articles',year:state.year,unitIds:[el.dataset.unit]}}});break;
       case 'copy-address':await copyText(addressOf(el.dataset.unit),'本条网址已复制。在其他笔记或法典中粘贴，即可打开这一条。');break;
@@ -223,8 +239,6 @@ document.addEventListener('click',async event=>{
   }catch(error){toast(error.message);}
 });
 document.addEventListener('keydown',event=>{if(event.key==='Enter'&&event.target.matches?.('.delegation'))event.target.click();});
-openFromAddress();
-render();
 
 // ---------- Between codes: read the other article here; see what points to this one ----------
 service.crossBack=[];

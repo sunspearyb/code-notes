@@ -11,7 +11,7 @@ from edition import EDITION
 
 
 def main():
-    parser = argparse.ArgumentParser(description='法典笔记本地助手入口。先启动书库，并在“智能辅助”允许接入。')
+    parser = argparse.ArgumentParser(description='法典笔记本地AI助手入口。先启动书库，并在“AI助手”允许接入。')
     parser.add_argument('--port', type=int, default=EDITION['port'])
     parser.add_argument('--year', type=int, help='文本年份；不填时使用该法典的最新文本')
     commands = parser.add_subparsers(dest='action', required=True)

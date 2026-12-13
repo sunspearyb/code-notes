@@ -173,26 +173,7 @@ function createNotebookModel(data) {
     const l={id:base.id(),fromId,toId,relation:relation.trim()||'关联',reason:reason.trim(),createdAt:base.timestamp()};
     const candidate=copy(s); candidate.groupLinks.push(l); validate(candidate); s.groupLinks=candidate.groupLinks; return l;
   }
-  function addPerson(s,name) {
-    name=name.trim(); if (!name||name.length>120) throw Error('请填写成员名称。');
-    const old=s.people.find(p=>p.name===name); if (old) return old;
-    const p={id:base.id(),name,createdAt:base.timestamp()};s.people.push(p);return p;
-  }
-  const canRead = (t, personId='self') => personId==='self'||t.members.some(m=>m.personId===personId);
-  const canComment = (t, personId='self') => !t.archived&&(personId==='self'||t.members.some(m=>m.personId===personId&&m.role==='comment'));
-  function saveDiscussion(s,fields) {
-    const old=s.discussions.find(t=>t.id===fields.id), stamp=base.timestamp();
-    const notes=fields.noteIds.map(id=>{const n=s.notes.find(n=>n.id===id);if(!n)throw Error('所选笔记不存在。');return {noteId:n.id,unitId:n.unitId,year:n.year,text:n.text,question:n.question,methods:[...n.methods],anchors:copy(n.anchors),...(n.ai?{ai:{model:n.ai.model,proposalId:n.ai.proposalId,verification:n.ai.verification,generatedAt:n.ai.generatedAt}}:{})};});
-    const t={id:old?.id||base.id(),title:fields.title.trim(),question:fields.question.trim(),members:copy(fields.members),notes,comments:old?.comments||[],createdAt:old?.createdAt||stamp,updatedAt:stamp,archived:old?.archived||false};
-    const candidate=copy(s);candidate.discussions=old?candidate.discussions.map(x=>x.id===old.id?t:x):[...candidate.discussions,t];
-    validate(candidate);s.discussions=candidate.discussions;return t;
-  }
-  function addComment(s,threadId,authorId,text) {
-    const t=s.discussions.find(t=>t.id===threadId);
-    if (!t||!canComment(t,authorId)) throw Error('这个成员没有留言权限，或主题已归档。');
-    if(!text.trim()||text.length>20000)throw Error('留言需要 1—20000 个字。');
-    const c={id:base.id(),authorId,text:text.trim(),createdAt:base.timestamp()};t.comments.push(c);t.updatedAt=base.timestamp();return c;
-  }
+  // People and discussion snapshots from older backups are read-only.
   function merge(current,incoming) {
     incoming=migrate(incoming);current=migrate(current);
     const result=base.merge(current,incoming),s=result.state;
@@ -238,5 +219,5 @@ function createNotebookModel(data) {
     for(const t of tokens){const last=segments.at(-1);if(last&&last.born===t.born&&last.removed===t.removed&&!!last.bornEditorial===!!t.bornEditorial&&!!last.removedEditorial===!!t.removedEditorial)last.text+=t.text;else segments.push({...t});}
     return segments;
   }
-  return {...base,codex,tree,node,path,laws,lawOf,methods,optionalMethods,methodLabel,methodLabels,tags,sectionList,scopeUnits,migrate,fresh,validate,addNote,saveGroup,deleteGroup,connectGroups,addPerson,canRead,canComment,saveDiscussion,addComment,merge,lineage};
+  return {...base,codex,tree,node,path,laws,lawOf,methods,optionalMethods,methodLabel,methodLabels,tags,sectionList,scopeUnits,migrate,fresh,validate,addNote,saveGroup,deleteGroup,connectGroups,merge,lineage};
 }

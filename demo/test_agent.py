@@ -73,6 +73,8 @@ class AgentTests(unittest.TestCase):
     def test_three_levels(self):
         note = {'id': 'n1', 'unitId': 'a33', 'year': 2018, 'text': '公开的笔记', 'question': '', 'methods': ['文义解释'], 'anchors': [], 'updatedAt': '2026-01-01T00:00:00Z'}
         self.s.snapshot = {'revision': 1, 'state': {'notes': [note, {**note, 'id': 'n2', 'text': '上锁的笔记', 'private': True}],
+                           'materialRelations': [{'id': 'r1', 'private': True, 'text': '隐藏的章节笔记'}],
+                           'people': [{'name': '旧成员'}], 'discussions': [{'text': '旧讨论'}],
                            'links': [{'id': 'l1', 'from': [{'unitId': 'a33', 'year': 2018}], 'to': [{'unitId': 'a34', 'year': 2018}], 'reason': '平等'}]}}
         # 保险箱: nothing, not even the law text.
         self.s.settings({'aiAccess': 'vault'})
@@ -91,7 +93,11 @@ class AgentTests(unittest.TestCase):
         self.s.settings({'aiReadNotes': True})
         notes = handle(self.s, {'action': 'notes', 'ref': '第三十三条'})['notes']
         self.assertEqual([(n['text'], n['origin']) for n in notes], [('公开的笔记', '本人')])
-        self.assertEqual(len(handle(self.s, {'action': 'book'})['state']['notes']), 1)
+        shared = handle(self.s, {'action': 'book'})['state']
+        self.assertEqual(len(shared['notes']), 1)
+        self.assertFalse(shared['materialRelations'])
+        self.assertNotIn('discussions', shared)
+        self.assertNotIn('people', shared)
         self.assertEqual(handle(self.s, {'action': 'context', 'ref': '第三十三条'})['linkedByReader'][0]['with'][0]['unitId'], 'a34')
         with self.assertRaises(ServiceError):handle(self.s, self.body)
         # 协作: suggestions may be submitted.
@@ -133,6 +139,22 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(cross_code.handle(self.s, {'action': 'text', 'code': '个保法', 'ref': '第十三条'})['unitId'], 'pi13')
         self.assertEqual(cross_code.handle(self.s, {'action': 'text', 'code': 'civil-code', 'unitId': 'a8'})['label'], '第八条')
         with self.assertRaises(ServiceError):cross_code.handle(self.s, {'action': 'text', 'code': '海商法', 'ref': '第一条'})
+
+    def test_revision_highlighting_setting(self):
+        self.assertEqual(self.s.save_device_settings({'showChanges': False}), {'showChanges': False})
+        self.assertEqual(self.s.save_device_settings({'showChanges': 'yes'}), {'showChanges': False})
+        self.assertEqual(self.s.save_device_settings({'showChanges': True}), {'showChanges': True})
+
+    def test_tarot_preferences(self):
+        options = {'tarot': True, 'tarotSet': 'major'}
+        self.assertEqual(self.s.save_device_settings(options), options)
+        self.assertEqual(self.s.save_device_settings({'tarot': False}), {'tarot': False, 'tarotSet': 'major'})
+        self.assertEqual(self.s.save_device_settings({'tarotSet': 'focus'})['tarotSet'], 'focus')
+
+    def test_export_format_setting(self):
+        fmt = {'cn': '宋体', 'en': 'Times New Roman', 'size': 10.5, 'pages': False, 'line': 1.5}
+        self.assertEqual(self.s.save_device_settings({'exportFormat': {**fmt, 'other': 'ignored', 'indent': {}}}), {'exportFormat': fmt})
+        self.assertEqual(self.s.save_device_settings({'exportFormat': 'invalid'}), {'exportFormat': fmt})
 
     def test_device_settings_shared(self):
         self.assertEqual(self.s.device_settings(), {})

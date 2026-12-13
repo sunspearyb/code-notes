@@ -1,6 +1,7 @@
 """Build a self-contained, offline demo. Python standard library only."""
 from pathlib import Path
 import base64
+import hashlib
 import json
 from html import escape
 import os
@@ -9,10 +10,10 @@ from help_page import render_help
 from compose import compose
 
 root = Path(__file__).resolve().parent
-# marks.js, focus.js and settings.js come right after app.js: the first render (learning.js) may already
-# need them, for instance when the app reopens on 设置.
-SCRIPTS = ['model.js', 'notebook.js', 'learning-model.js', 'app.js', 'marks.js', 'focus.js', 'settings.js', 'local-files.js', 'workspace.js',
-           'learning.js', 'relations.js', 'readings.js', 'statutes.js', 'smart.js', 'storage.js', 'analysis.js', 'games.js']
+# Render only after all extensions have registered their views and event handlers.
+# A deep link can itself trigger a render, so avoid rendering the document twice.
+SCRIPTS = ['model.js', 'notebook.js', 'learning-model.js', 'study-export.js', 'shelf.js', 'app.js', 'marks.js', 'focus.js', 'settings.js', 'local-files.js', 'workspace.js', 'study.js',
+           'learning.js', 'relations.js', 'readings.js', 'statutes.js', 'smart.js', 'storage.js', 'analysis.js', 'games.js', 'desk.js', 'collections.js']
 
 
 def load_data(name):
@@ -28,15 +29,26 @@ def load_data(name):
     data['frameworks'] = {path.stem: json.loads(path.read_text(encoding='utf-8')) for path in sorted((root / 'frameworks').glob('*.json'))}
     # Study games (e.g. 塔罗研读) are shared by every code too; games/<id>.json, shown by src/games.js.
     data['games'] = {path.stem: json.loads(path.read_text(encoding='utf-8')) for path in sorted((root / 'games').glob('*.json'))}
-    # Pictures of a game: games/<id>/<name>.jpg or .png (for 塔罗研读, 0.jpg … 21.jpg), put into the page.
-    kinds = {'.jpg': 'jpeg', '.jpeg': 'jpeg', '.png': 'png', '.webp': 'webp'}
-    data['gameImages'] = {folder.name: {p.stem: f'data:image/{kinds[p.suffix.lower()]};base64,' + base64.b64encode(p.read_bytes()).decode()
-                                        for p in sorted(folder.iterdir()) if p.suffix.lower() in kinds}
-                          for folder in sorted((root / 'games').iterdir()) if folder.is_dir()}
+    # The teacher-only overview and embedding individual artwork are separate.
+    # Package only catalogued files. Never include unrelated pictures in this folder.
+    data['gameImages'] = {}
+    if 'tarot' in data['games']:
+        images = {}
+        for card in data['games']['tarot']['cards']:
+            n = card['n']
+            if type(n) is not int or n < 0 or str(n) in images:
+                raise ValueError('塔罗牌编号重复或无效')
+            path = root / 'games' / 'tarot' / f'{n}.jpg'
+            content = path.read_bytes()
+            if not content.startswith(b'\xff\xd8') or hashlib.sha256(content).hexdigest() != card['sha256']:
+                raise ValueError(f'请核对牌面图片与来源记录：{path.name}')
+            images[str(n)] = 'data:image/jpeg;base64,' + base64.b64encode(content).decode('ascii')
+        data['gameImages']['tarot'] = images
     # Every code in this folder, so that one code's page can open an article of another.
     data['codes'] = [{'name': other, 'id': (c := load_codex(other))['id'], 'short': c.get('short', other), 'fullName': c['name'],
-                      'page': page_name(other), 'webFolder': '' if other == CONTENT_CODEX else c.get('webFolder', other),
+                      'storageKey': effective(EDITION_FILE, other, c)['storageKey'], 'page': page_name(other), 'webFolder': '' if other == CONTENT_CODEX else c.get('webFolder', other),
                       'aliases': [*c.get('citation', {}).get('aliases', []), *(x for n in c.get('structure', []) if n.get('law') for x in (n['law']['name'], n['law']['short'], *n['law'].get('aliases', [])))]} for other in pack_names()]
+    data['editions'] = json.loads((root / 'editions.json').read_text(encoding='utf-8'))
     return data
 
 
@@ -68,10 +80,10 @@ def build_page(name):
     page = page.replace('</title>', '</title>\n  <link rel="icon" href="' + icon_url + '">' if icon_url else '</title>', 1)
     data['icon'] = icon_url
     # src/fonts.css is produced by build_font.py; without it the page uses the system serif.
-    styles = [root / 'src' / file for file in ['fonts.css', 'styles.css', 'learning.css']]
+    styles = [root / 'src' / file for file in ['fonts.css', 'styles.css', 'learning.css', 'reading.css', 'desk.css']]
     page = page.replace('/*__STYLES__*/', '\n'.join(path.read_text(encoding='utf-8') for path in styles if path.exists()))
     page = page.replace('/*__DATA__*/', json.dumps(data, ensure_ascii=False).replace('<', '\\u003c'))
-    page = page.replace('/*__SCRIPT__*/', '\n'.join((root / 'src' / file).read_text(encoding='utf-8') for file in SCRIPTS))
+    page = page.replace('/*__SCRIPT__*/', '\n'.join((root / 'src' / file).read_text(encoding='utf-8') for file in SCRIPTS) + '\nopenFromAddress();\nif(!ui.renderedKey)render();\n')
     target = root / page_name(name)
     target.write_text(page, encoding='utf-8')
     print(f'Built {target.name} ({target.stat().st_size:,} bytes)')

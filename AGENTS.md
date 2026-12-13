@@ -45,6 +45,7 @@ node demo/test-marks.cjs              # 高亮、下划线、加粗与备份合�
 node demo/test-reflection.cjs         # 助手建议的审阅流程
 node demo/test-codex.cjs              # 其他数据包：几部法律合编、多层目录、千位条号
 node demo/test-games.cjs             # 记忆卡片配牌
+node demo/test-study.cjs             # 章节与部分笔记、选编、分享、Word 与 PDF
 node demo/test-modules.cjs           # 模块与暂存记录
 node demo/codes/civil-code/test_pack.cjs
 node demo/codes/cyber-law/test_pack.cjs

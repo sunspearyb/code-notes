@@ -7,11 +7,13 @@ import importlib.util
 import json
 from html import unescape
 from pathlib import Path
+import os
 import re
 import struct
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 
 sys.dont_write_bytecode = True
@@ -26,6 +28,43 @@ spec.loader.exec_module(editions)
 
 
 class PlatformTests(unittest.TestCase):
+    def test_android_lambda_compiler_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = Path(tmp) / 'Build Tools'
+            tools.mkdir()
+            sdk = Path(tmp) / 'android.jar'
+            stubs = tools / 'core-lambda-stubs.jar'
+            with self.assertRaisesRegex(FileNotFoundError, 'core-lambda-stubs'):
+                editions.android.javac_bootclasspath(tools, sdk)
+            stubs.touch()
+            self.assertEqual(editions.android.javac_bootclasspath(tools, sdk).split(os.pathsep),
+                             [str(stubs), str(sdk)])
+
+    def test_android_upgrade_sequence(self):
+        import datetime as dt
+        code = editions.android.android_version_code
+        t = dt.datetime(2026, 12, 13, 1, 0, tzinfo=dt.timezone.utc)
+        self.assertGreater(code(t), 26111218)
+        self.assertEqual(code(t.astimezone(dt.timezone(dt.timedelta(hours=8)))), code(t))
+        self.assertEqual(code(t+dt.timedelta(seconds=1), code(t)), code(t)+1)
+        for prev in (code(t), code(t)+10000):
+            with self.assertRaises(ValueError):
+                code(t, prev)
+        with self.assertRaises(ValueError):
+            code(t.replace(year=2090))
+
+    def test_android_local_only_and_explicit_file_and_share_actions(self):
+        manifest = ET.fromstring(editions.android.MANIFEST)
+        self.assertFalse(manifest.findall('uses-permission'))
+        self.assertEqual(manifest.find('application').get('{http://schemas.android.com/apk/res/android}allowBackup'), 'false')
+        src = editions.android.JAVA
+        for item in ('@JavascriptInterface public void shareText', 'Intent.ACTION_SEND', 'Intent.EXTRA_TEXT', 'Intent.ACTION_SENDTO', 'mailto:codesnote@163.com',
+                     'Intent.createChooser(send,', 'Intent.ACTION_CREATE_DOCUMENT', 'MediaStore.MediaColumns.IS_PENDING',
+                     'application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                     'HOST.equals(u.getAuthority())', 'setAllowFileAccess(false)'):
+            self.assertIn(item, src)
+        self.assertNotIn('setPackage("com.tencent', src)
+
     def test_android_aapt_utf8_names_survive_dex(self):
         with tempfile.TemporaryDirectory() as tmp:
             apk, dex = Path(tmp) / 'base.apk', Path(tmp) / 'classes.dex'

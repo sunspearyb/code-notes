@@ -53,7 +53,7 @@ function officialPoints(R,c){
   const order=new Map(M.units.map((u,i)=>[u.id,i])),points=[...R.points].sort((a,b)=>(order.get(a.units[0])??1e9)-(order.get(b.units[0])??1e9)||reviewDoc(a.doc).date.localeCompare(reviewDoc(b.doc).date));
   const groups=[];for(const p of points){const key=p.units[0]||'node:'+p.chapters[0];let g=groups.find(g=>g.key===key);if(!g)groups.push(g={key,points:[]});g.points.push(p);}
   const groupTitle=key=>key.startsWith('node:')?M.node(key.slice(5),LATEST)?.title||'':`${M.get(key).label}${M.subtitle(state,key)?' · '+M.subtitle(state,key):''}`;
-  return `<h3 class="subheading">${esc(c.officialTitle||'官方资料')}</h3>${R.rule?`<p class="note-source">${esc(R.rule)}</p>`:''}${R.course?`<p class="note-source">带年份标签的是${esc(R.course)}这些事例的段落多数只说宪法原则、精神，归入哪一条由 Claude 拟定，待核。</p>`:''}${groups.map(g=>`<section class="review-group"><h4>${esc(groupTitle(g.key))}${g.key.startsWith('node:')?'':`<button class="text-btn" data-action="goto" data-unit="${g.key}">阅读本条 ↗</button>`}</h4>${g.points.map(p=>reviewPoint(p)).join('')}</section>`).join('')}`;
+  return `<h3 class="subheading">${esc(c.officialTitle||'官方资料')}</h3>${R.rule?`<p class="note-source">${esc(R.rule)}</p>`:''}${R.course?`<p class="note-source">带年份标签的是${esc(R.course)}这些事例的段落多数只说宪法原则、精神，归入哪一条由 AI助手拟定，待核。</p>`:''}${groups.map(g=>`<section class="review-group"><h4>${esc(groupTitle(g.key))}${g.key.startsWith('node:')?'':`<button class="text-btn" data-action="goto" data-unit="${g.key}">阅读本条 ↗</button>`}</h4>${g.points.map(p=>reviewPoint(p)).join('')}</section>`).join('')}`;
 }
 function officialDocuments(R){
   const kinds=[...new Set(R.documents.map(d=>d.kind))];
@@ -141,4 +141,3 @@ document.addEventListener('submit',event=>{
     persist();closeModal();ui.view='terms';ui.relationTab=key;render();window.scrollTo({top:0});toast('已保存。');
   }catch(error){toast(error.message);}
 });
-render();

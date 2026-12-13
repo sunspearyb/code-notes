@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""法典笔记的 MCP 服务：让 AI 助手按法律人的方法查询本机的条文和笔记。
+"""法典笔记的 MCP 服务：让 AI助手按法律人的方法查询本机的条文和笔记。
 
 An MCP server over stdio (JSON-RPC, one message per line). Python standard library only.
 It reads nothing itself: every question goes to the local service of the code concerned
-(the code must be open in 法典笔记), which applies the reader's choice for that code in 智能辅助：
+(the code must be open in 法典笔记), which applies the reader's choice for that code in AI助手：
 保险箱 (nothing), 只读 (law text; notes only when allowed) or 协作 (suggestions for review as well).
 
 Add it to an assistant as a stdio server with the command:  python3 <项目>/demo/mcp_server.py
@@ -31,12 +31,12 @@ def tool(name, description, properties=None, required=()):
 
 ARTICLE = {'code': CODE, 'ref': REF, 'year': YEAR}
 TOOLS = [
-    tool('list_codes', '列出法典笔记中的法典、是否已打开，以及使用者给助手的权限（保险箱／只读／协作）。先调用它。' + METHOD_NOTE),
+    tool('list_codes', '列出法典笔记中的法典、是否已打开，以及使用者给AI助手的权限（保险箱／只读／协作）。先调用它。' + METHOD_NOTE),
     tool('read_article', '【文义解释】读一条的原文，分款返回，并给出引用格式。', ARTICLE, ['ref']),
     tool('article_context', '【体系解释】这一条在哪一编、章、节，前后是哪两条；使用者把它与哪些条文关联、划入了哪些部分。', ARTICLE, ['ref']),
     tool('article_history', '【历史解释】这一条在各年文本中的变化：哪年出现、哪年修改、增删了什么、对应的修正案。', ARTICLE, ['ref']),
     tool('article_materials', '【目的解释及其他】使用者在这一条下收集的材料：立法说明、案例、配套规定、比较法材料。需要使用者允许读取笔记。', ARTICLE, ['ref']),
-    tool('article_notes', '使用者在这一条下写的笔记，注明解释方法和来源（本人、讲义、助手建议经本人审阅）。需要使用者允许读取笔记。', ARTICLE, ['ref']),
+    tool('article_notes', '使用者在这一条下写的笔记，注明解释方法和来源（本人、讲义、AI助手建议经本人审阅）。需要使用者允许读取笔记。', ARTICLE, ['ref']),
     tool('search', '在条文（以及允许时的笔记、材料）中检索词句，最多返回 30 项。', {'code': CODE, 'query': {'type': 'string'}, 'year': YEAR}, ['query']),
     tool('propose_note', '提交一则候选笔记，等使用者审阅后才进入笔记。只在“协作”时可用。excerpt 必须逐字出现在 sourceText 中。', {
         'code': CODE, 'ref': REF, 'year': YEAR,
@@ -46,10 +46,10 @@ TOOLS = [
         'sourceText': {'type': 'string', 'description': '依据材料的原文'},
         'excerpt': {'type': 'string', 'description': '逐字摘自 sourceText 的一句'},
         'methods': {'type': 'array', 'items': {'type': 'string'}, 'description': '文义解释、体系解释、历史解释、目的解释中的若干项'},
-        'assistant': {'type': 'string', 'description': '助手的名称'}}, ['ref', 'text', 'title', 'sourceText', 'excerpt']),
+        'assistant': {'type': 'string', 'description': 'AI助手的名称'}}, ['ref', 'text', 'title', 'sourceText', 'excerpt']),
 ]
 ACTIONS = {'read_article': 'article', 'article_context': 'context', 'article_history': 'history', 'article_materials': 'materials', 'article_notes': 'notes'}
-LEVELS = {'vault': '保险箱：助手不能读取', 'read': '只读', 'collab': '协作：可以提交候选笔记'}
+LEVELS = {'vault': '保险箱：AI助手不能读取', 'read': '只读', 'collab': '协作：可以提交候选笔记'}
 
 
 class Problem(Exception):
@@ -137,7 +137,7 @@ def run(name, args):
         unit = call(pack['port'], '/api/agent', {**body, 'action': 'article'}, token)
         text = args['sourceText']
         digest = __import__('hashlib').sha256(json.dumps(args, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:24]
-        body = {'action': 'propose', 'requestId': 'mcp-' + digest, 'assistant': str(args.get('assistant') or 'MCP 助手')[:100], 'proposals': [{
+        body = {'action': 'propose', 'requestId': 'mcp-' + digest, 'assistant': str(args.get('assistant') or 'MCP AI助手')[:100], 'proposals': [{
             'kind': 'note', 'scope': {'kind': 'articles', 'year': unit['year'], 'unitIds': [unit['unitId']]}, 'title': args['title'],
             'sourceText': text, 'excerpt': args['excerpt'], 'question': args.get('question', ''), 'text': args['text'], 'methods': args.get('methods', [])}]}
         result = call(pack['port'], '/api/agent', body, token)

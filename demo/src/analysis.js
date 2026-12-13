@@ -17,7 +17,7 @@ function frameworkSummary(open=false){
   if(!FRAMEWORK)return '';
   const cat=c=>`<div class="fw-cat"><strong>${esc(c.name)}</strong><p>${esc(c.summary)}</p><small>${citeLine(c)}</small></div>`;
   const point=(title,o)=>o?`<div class="fw-cat"><strong>${title}</strong><p>${esc(o.summary)}</p><small>${citeLine(o)}</small></div>`:'';
-  return `<details class="framework-summary" ${open?'open':''}><summary>${esc(FRAMEWORK.name)}的基本范畴与要点</summary><p class="note-source">${esc(FRAMEWORK.status)}以下是论文要点的概括，引用请核对原文。</p><div class="fw-cats">${FRAMEWORK.categories.map(cat).join('')}</div>${point('区分权利与权力',FRAMEWORK.criterion)}${point('法权关系',FRAMEWORK.relations)}${point('平衡的基准',FRAMEWORK.balance)}${point('宪法',FRAMEWORK.constitution)}<h4>文献</h4><ul class="fw-sources">${FRAMEWORK.sources.map(s=>`<li>${esc(s.author)}：《${esc(s.title)}》，${esc(s.journal)}${s.pages?`，第 ${esc(s.pages)} 页`:''}。</li>`).join('')}</ul></details>`;
+  return `<details class="framework-summary" ${open?'open':''}><summary>${esc(FRAMEWORK.name)}的基本范畴与要点</summary><p class="note-source">${esc(FRAMEWORK.status)}</p><div class="fw-cats">${FRAMEWORK.categories.map(cat).join('')}</div>${point('区分权利与权力',FRAMEWORK.criterion)}${point('法权关系',FRAMEWORK.relations)}${point('平衡的基准',FRAMEWORK.balance)}${point('宪法',FRAMEWORK.constitution)}<h4>文献</h4><ul class="fw-sources">${FRAMEWORK.sources.map(s=>`<li>${esc(s.author)}：《${esc(s.title)}》，${esc(s.journal)}${s.pages?`，第 ${esc(s.pages)} 页`:''}。</li>`).join('')}</ul></details>`;
 }
 
 // ---------- Editor ----------
@@ -41,7 +41,7 @@ function renderAnalysisEditor(){
   const d=ui.analysisDraft,u=M.get(d.unitId),v=ver(u,d.year),a=d.analysis,steps=FRAMEWORK.steps;
   const items=a.items.map(itemRow).join('')||'<p class="small muted">在左边的条文中选中字句，点“加入”。</p>';
   const options=a.items.map(it=>`<option value="${it.id}">“${esc(it.quote)}”（${esc(categoryName(it.category))}）</option>`).join('');
-  return `<form id="analysis-form" class="analysis-editor"><div class="analysis-text"><p class="small muted">${esc(label(u,d.year))} · ${d.year} 年文本。选中字句后点“加入”。</p><div class="law-text analysis-law">${v.paragraphs.map((p,i)=>`<p data-analysis-block="${i}">${esc(p)}</p>`).join('')}</div><div class="row wrap"><button type="button" class="btn small" data-action="fw-add-item">加入所选字句</button><button type="button" class="btn small" data-action="fw-copy-question">复制给助手的问题</button></div>${frameworkSummary()}</div>
+  return `<form id="analysis-form" class="analysis-editor"><div class="analysis-text"><p class="small muted">${esc(label(u,d.year))} · ${d.year} 年文本。选中字句后点“加入”。</p><div class="law-text analysis-law">${v.paragraphs.map((p,i)=>`<p data-analysis-block="${i}">${esc(p)}</p>`).join('')}</div><div class="row wrap"><button type="button" class="btn small" data-action="fw-add-item">加入所选字句</button><button type="button" class="btn small" data-action="fw-copy-question">复制给AI助手的问题</button></div>${frameworkSummary()}</div>
   <div class="analysis-steps"><label for="fw-question">分析的问题（选填）</label><input id="fw-question" value="${esc(d.question)}" placeholder="例如：本条中有哪些权利、权力，它们是什么关系？">
   <h3><span>1</span>${esc(steps[0].title)}</h3><p class="note-source">${esc(steps[0].prompt)}</p>${items}
   <h3><span>2</span>${esc(steps[1].title)}</h3><p class="note-source">${esc(steps[1].prompt)}</p>${a.links.map((l,i)=>linkRow(l,i,a.items)).join('')}${a.items.length>1?`<div class="row wrap fw-connect"><select id="fw-from">${options}</select><span>—</span><select id="fw-to">${options}</select><button type="button" class="btn small" data-action="fw-add-link">连起来</button></div>`:''}
@@ -108,7 +108,7 @@ document.addEventListener('click',event=>{
       case 'fw-copy-question':{
         const u=M.get(d.unitId),v=ver(u,d.year),F=FRAMEWORK;
         const text=`请按法权说帮我分析下面这一条，只提供线索，判断由我自己作出。\n\n${citeTitle(d.year,u)}${v.label}：\n${v.paragraphs.join('\n')}\n\n法权说的基本范畴（据童之伟论文概括）：\n${F.categories.map(c=>`- ${c.name}：${c.summary}`).join('\n')}\n- 区分标准：${F.criterion.summary}\n- 法权关系：${F.relations.summary}\n\n请：1. 找出条文中的“权”（权利、自由、职权、权限、义务等），说明主体（${F.subjects.map(x=>x.name).join('或')}）和类别，并说明判断理由；2. 指出它们之间是权利—权力、权利—权利还是权力—权力关系；3. 提出值得追问的问题和可以查找的材料。不确定的地方标明待核，不要编造引文和页码。`;
-        copyText(text,'问题已复制，可以粘贴给助手。');break;
+        copyText(text,'问题已复制，可以粘贴给AI助手。');break;
       }
       case 'fw-remove-link':readEditorInto(d);d.analysis.links.splice(Number(el.dataset.index),1);refreshAnalysis();break;
     }
@@ -138,4 +138,3 @@ if(fullMarkdownBeforeAnalysis&&FRAMEWORK)fullMarkdown=function(){
   }
   return md;
 };
-render();
