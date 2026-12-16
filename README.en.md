@@ -23,7 +23,7 @@ All five collections share reading, note-taking, search and export features. Ame
 - **Feedback** in Settings opens your email app or lets you copy codesnote@163.com. You decide what to include and when to send.
 - **Export and sync** — select provisions or chapters for Word, PDF or Markdown reading copies with notes tied to the corresponding legal text. Keep JSON for restore and migration. The desktop folder edition can sync through a cloud folder. Conflicting edits to the same note keep the later version, with the earlier one in its history; deletions also take part in merging.
 - **Daily review** — choose a daily target in Settings. Each code and year has its own queue. Compare similar provisions side by side.
-- **Local assistant access** — choose vault (default), read-only or collaboration separately for each code, and hide individual notes. The desktop folder edition provides MCP access; proposed notes require review.
+- **Local assistant access** — Mac 1.2.1 and the desktop folder edition support local MCP. Each code starts in Vault mode. You decide whether to share notes and review suggestions before saving them.
 - **Links across codes** — in close reading, open “关联” → “建立关联”, choose a code, then find a provision by number or heading and optionally select words or concepts. Available in the native apps, web edition and desktop folder edition. For offline web use, download the other code’s page first. Browsers may block access when opening a single HTML file directly. The old tab in related reading has been removed; existing records remain available.
 - **Criminal Law amendments and offence names** — amendment labels open the relevant source item. Official offence-name headings carry a source marker; other headings are drafts.
 
@@ -42,11 +42,13 @@ The software is built on six principles, which matter as much as the methods of 
 
 ### Choose an edition
 
-[Changes in 1.1.0](CHANGELOG.md) · [Latest release](https://github.com/sunspearyb/code-notes/releases/latest) · [Installation guide in Chinese](各终端安装说明.md). Back up each code before upgrading. Include any attachments.
+[Release notes](CHANGELOG.md) · [Latest release](https://github.com/sunspearyb/code-notes/releases/latest) · [Installation guide in Chinese](各终端安装说明.md). Back up each code before upgrading. Include any attachments.
+
+Download [Mac 1.2.1](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-mac-1.2.1.zip). For Windows, Android, the single-file offline edition and the desktop folder edition, use the [1.1.0 downloads](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0).
 
 | Device | Recommended | File |
 |---|---|---|
-| Mac | Unzip and move the app into Applications | `fadian-notes-mac-1.1.0.zip` |
+| Mac | Unzip and move the app into Applications | `fadian-notes-mac-1.2.1.zip` |
 | Windows | Windows app | `fadian-notes-windows-setup-1.1.0.exe` (no install: `-portable-`) |
 | Android | Android 7 or later, all five codes included | `fadian-notes-android-1.1.0.apk` |
 | Offline desktop use | Unzip and open the HTML file | `fadian-notes-offline-1.1.0.zip` |
@@ -54,6 +56,17 @@ The software is built on six principles, which matter as much as the methods of 
 | Uploading sources, local AI assistants | Desktop folder edition | `fadian-notes-pc-mac-1.1.0.zip` |
 
 The Mac and Windows apps are one app for all five codes: switch with the ▾ beside the code's name at the top left. Each code keeps its own notes. The apps are not signed with paid certificates, so macOS and Windows ask once before the first launch.
+
+#### Connect an assistant on Mac 1.2.1
+
+Move the app to Applications before opening it. Open a code, then choose **AI助手 → 接入 AI 助手**. The app bundles its runtime. You can use your existing assistant without installing Python, installing developer tools or entering a model API key in the app.
+
+1. Choose **一键接入** for Codex, Claude Desktop, Cursor, VS Code, WorkBuddy or Antigravity. The app displays the target file before you choose. For other local MCP clients, **复制接入指令** copies setup instructions for an agent that can configure itself. **获取通用配置** supplies JSON, TOML or separate command and argument fields. The client must support local stdio.
+2. Quit and reopen the assistant. Approve the connection if asked. **检测连接** checks the local service and its 11 tools. A live session shows the assistant's name and **已连接**.
+3. Choose **只读** for read-only access to the current code. Notes and materials require separate permission. **协作** allows suggestions. Review them in **审阅建议** before saving. Cloud assistants may send shared content to their providers.
+4. To stop sharing this code, choose **保险箱**. To remove an automatic setup, choose **解除接入** and confirm. Remove manual entries in the client. Restart the client after changes.
+
+The [Mac setup guide](各终端安装说明.md) explains the `fadian-mac` server. The desktop folder edition uses `fadian-notes` and requires Python 3.9 or later.
 
 #### Mobile web edition
 
@@ -67,7 +80,7 @@ Open in Safari (iPhone, iPad) or Chrome (Android) and add to the home screen. Wo
 
 #### Self-hosting
 
-The web deployment ZIP in each release (`fadian-notes-web-1.1.0.zip`) is for website maintainers deploying to their own HTTPS site. It includes HTML, icons, an app manifest and an offline service worker. It is not a mobile installer and ordinary users do not need it. To deploy all five collections, follow the repository's Pages workflow to build each data pack.
+The web deployment ZIP in release 1.1.0 (`fadian-notes-web-1.1.0.zip`) is for website maintainers deploying to their own HTTPS site. It includes HTML, icons, an app manifest and an offline service worker. It is not a mobile installer and ordinary users do not need it. To deploy all five collections, follow the repository's Pages workflow to build each data pack.
 
 ### Around the Constitution
 
@@ -75,7 +88,7 @@ The web deployment ZIP in each release (`fadian-notes-web-1.1.0.zip`) is for web
 - Source, provenance and licensing of the constitutional text, amendments and filing-review documents are set out in [LICENSE-内容.md](LICENSE-内容.md) (Chinese).
 - The four methods of interpretation are the ones commonly listed in Chinese legal scholarship; comparative interpretation and 法权分析 are optional, each with its own sources and its own critics. Which to use is the reader's decision.
 
-### Version 1.1.0
+### Version and testing notes
 
 The offline edition bundles all five codes in one HTML file. The hosted edition needs an initial connection to cache the pages. [Read the release notes in Chinese](CHANGELOG.md).
 
@@ -83,7 +96,9 @@ Back up each code before upgrading. The maintainer builds the Android APK with t
 
 The 140 draft Criminal Law headings have not been individually approved. Some offence-name sources remain government/database reprints; 36 reconstructed intermediate texts lack an independent comparison. Five unmatched older Legislation Law provisions need manual review. Source records are included in `新法典/`. The application does not check for newer legislation automatically.
 
-Automated tests passed for this rebuild; manual functional and device testing have not been performed. Flashcards may still include annexes and deleted provisions. Switching codes does not jump to the linked article. MCP setup in Codex and WorkBuddy remains untested.
+Codex loaded the configuration automatically. WorkBuddy 5.13.1's bundled client required an explicit path to the generated configuration in our test. Automatic discovery in the WorkBuddy desktop app remains unverified. Both clients read an article and submitted a suggestion that we reviewed and saved in the Mac app. We checked the configuration and MCP transport for the other four clients.
+
+If a custom code lacks the AI sidebar entry, use 关联阅读 → 新知导入 → 配置AI助手. Flashcards may still include annexes and deleted provisions. Switching codes does not jump to the linked article.
 
 ### Licence
 

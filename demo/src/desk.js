@@ -1,5 +1,6 @@
 'use strict';
 const SUPPORT_EMAIL='codesnote@163.com';
+const APP_VERSION=nativeAI?'1.2.1':'1.1.1';
 function feedbackPanel(){
   const subject=encodeURIComponent('法典笔记 · 问题反馈');
   return `<p>遇到使用问题、发现法条文字有误或想提建议，都可以来信。</p>
@@ -8,7 +9,7 @@ function feedbackPanel(){
     <button type="button" class="btn" data-action="copy-support">${icon('copy')}复制邮箱地址</button></div>
     <p class="note-source">如未设置默认邮件应用，请复制地址，在常用邮箱中写信。邮件由你确认发送。</p>
     <p>请说明设备、软件版本和出现问题的步骤。附截图前，请遮住姓名、学号和私人笔记。</p>
-    <p class="note-source">当前版本　${esc(editionName())} · 1.1.0</p>`;
+    <p class="note-source">当前版本　${esc(editionName())} · ${APP_VERSION}</p>`;
 }
 function exportSummary(){
   const o=deviceSettings.exportFormat;
@@ -68,7 +69,7 @@ function settingsDesk(){
     ['shelf','书库与备份',()=>shelfPanel()+card('数据与备份',`<p>笔记保存在这台设备上。导出、导入和网盘同步在“导出同步”中。</p><div class="row wrap"><button class="btn" data-action="nav" data-view="settings">${icon('download')}导出同步</button><button class="btn" data-action="export-json">导出数据（JSON）</button><button class="text-btn danger" data-action="reset">清空本法典的记录…</button></div>`)],
     ['privacy','隐私与数据',()=>card('隐私与本机数据',privacyCopy())],
     ['feedback','问题反馈',()=>card('联系法典笔记',feedbackPanel())],
-    ['about','关于与快捷键',()=>card('关于',`<dl class="about-list"><div><dt>法典</dt><dd>${esc(CODEX.name)}${(DATA.codes||[]).length>1?` <button class="text-btn" data-action="code-menu">切换法典</button>`:''}</dd></div><div><dt>版本</dt><dd>${esc(DATA.edition.title)} 1.1.0 · ${esc(editionName())}</dd></div><div><dt>文本</dt><dd>${esc(M.years.join('、'))} 年</dd></div></dl><p class="note-source">构建 1.1.0 · 正文字体为思源宋体（SIL 开放字体许可）。</p>`)+card('帮助',`<div class="row wrap"><button class="btn" data-action="nav" data-view="guide">${icon('help')}使用说明</button><button class="btn" data-action="desk-topic" data-key="feedback">问题反馈</button></div><h4 class="prefs-sub">快捷键</h4><dl class="shortcut-list">${SHORTCUTS.map(([k,t])=>`<div><dt><kbd>${esc(k)}</kbd></dt><dd>${esc(t)}</dd></div>`).join('')}</dl>`)]
+    ['about','关于与快捷键',()=>card('关于',`<dl class="about-list"><div><dt>法典</dt><dd>${esc(CODEX.name)}${(DATA.codes||[]).length>1?` <button class="text-btn" data-action="code-menu">切换法典</button>`:''}</dd></div><div><dt>版本</dt><dd>${esc(DATA.edition.title)} ${APP_VERSION} · ${esc(editionName())}</dd></div><div><dt>文本</dt><dd>${esc(M.years.join('、'))} 年</dd></div></dl><p class="note-source">构建 ${APP_VERSION} · 正文字体为思源宋体（SIL 开放字体许可）。</p>`)+card('帮助',`<div class="row wrap"><button class="btn" data-action="nav" data-view="guide">${icon('help')}使用说明</button><button class="btn" data-action="desk-topic" data-key="feedback">问题反馈</button></div><h4 class="prefs-sub">快捷键</h4><dl class="shortcut-list">${SHORTCUTS.map(([k,t])=>`<div><dt><kbd>${esc(k)}</kbd></dt><dd>${esc(t)}</dd></div>`).join('')}</dl>`)]
   ]);
 }
 function twoPane(view,items){

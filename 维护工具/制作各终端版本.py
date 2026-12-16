@@ -3,15 +3,14 @@
 
 Every edition embeds the same page, 分发/法典笔记-纯净版-TAG/demo/法典笔记.html, so make
 the pure edition first (维护工具/制作纯净版.py --tag TAG); in the public repository, where the
-folder is itself the pure edition, pass --page demo/法典笔记.html. Only the PC&Mac 通用版 started
-with its launcher connects to the local service; the others keep notes on the device and move
-them as JSON backups.
+folder is itself the pure edition, pass --page demo/法典笔记.html. The native Mac app uses a private pipe to its bundled service.
+PC&Mac 通用版 uses its local web service. All editions can move notes as JSON backups.
 
   PC&Mac   分发/法典笔记-PC&Mac通用版-TAG.zip  the pure edition, unpacking to a folder named 法典笔记
   网页版   分发/法典笔记-网页版-TAG/      offline web app (PWA) for GitHub Pages; iPhone, iPad, Android
   安卓版   分发/法典笔记-安卓版-TAG.apk   package cn.fadian.notes, installs beside the self-test APK
   Windows  分发/法典笔记-Windows版-TAG-安装程序.exe and -免安装.exe (维护工具/windows-app)
-  Mac      分发/法典笔记-Mac版-TAG.dmg     the same shell built for macOS (Apple chips and Intel)
+  Mac      分发/法典笔记-Mac版-TAG.dmg + fadian-notes-mac-TAG.zip     the same shell built for macOS (Apple chips and Intel)
 
 The 网页版 is made per data pack (--codex), one site folder each. The 安卓版, Windows 版 and Mac 版 are one
 app holding every data pack, switched inside the app; each pack keeps its notes under its own key.
@@ -295,6 +294,46 @@ img{{position:absolute;left:100px;top:100px;width:824px;height:824px;border-radi
     return work / 'AppIcon.icns'
 
 
+def bundle_mac_service(page, app):
+    """Bundle a minimal set of code and public texts. Never package runtime data."""
+    src = page.parent
+    dst = app / 'Contents/Resources/AI/demo'
+    dst.mkdir(parents=True)
+    for name in ('local_service.py', 'agent_bridge.py', 'mcp_server.py', 'edition.py', 'edition.json'):
+        shutil.copyfile(src / name, dst / name)
+    from mac_runtime import bundle_runtime
+    bundle_runtime(app)
+    for name in ('native_service.py', 'native_mcp.py', 'connections.py'):
+        shutil.copyfile(WINDOWS_APP / 'mac-service' / name, dst / name)
+    # Optional pure Python dependencies, including the redistribution notices.
+    deps = os.environ.get('FADIAN_MAC_PDF_DEPS')
+    if deps:
+        deps = Path(deps)
+        for file in (deps / 'pypdf').rglob('*.py'):
+            dest = dst / file.relative_to(deps)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(file, dest)
+        shutil.copyfile(deps / 'typing_extensions.py', dst / 'typing_extensions.py')
+        for package in ('pypdf', 'typing_extensions'):
+            license_file, = deps.glob(package + '-*.dist-info/licenses/LICENSE')
+            shutil.copyfile(license_file, dst / (package + '-LICENSE.txt'))
+    (dst / 'data').mkdir()
+    default = json.loads((src / 'data/content.json').read_text()).get('codex', 'constitution')
+    (dst / 'data/content.json').write_text(json.dumps({'codex': default}))
+    for html in all_pages(page):
+        match = re.search(r'<script id="content-data" type="application/json">(.*?)</script>', html.read_text(), re.S)
+        data = json.loads(match[1])
+        if data.get('seedNotes') or data.get('importedNotes') or data['edition']['name'] != 'clean':
+            raise ValueError('Mac 版仅使用空白书库构建')
+        name = next(c['name'] for c in data['codes'] if c['id'] == data['codex']['id'])
+        pack = dst / 'codes' / name
+        pack.mkdir(parents=True)
+        for filename, obj in [('codex.json', data['codex']), (data['codex']['files']['history'], data['history'])]:
+            if Path(filename).name != filename:
+                raise ValueError('不支持的法典数据文件名')
+            (pack / filename).write_text(json.dumps(obj, ensure_ascii=False))
+
+
 def make_mac(page, tag, pack):
     """The Windows shell built for macOS, as 法典笔记.app in a .dmg. Without an Apple developer
     certificate the app is signed ad hoc, so the first opening is allowed once in 系统设置."""
@@ -312,6 +351,8 @@ def make_mac(page, tag, pack):
         android.run('cargo', 'build', '--release', '--target', target, cwd=WINDOWS_APP, env=env)
         binaries.append(mac_cache / 'target' / target / 'release' / 'fadian-notes')
     dmg = DIST / f'{pack.file}-Mac版-{tag}.dmg'
+    archive = DIST / f'fadian-notes-mac-{tag}.zip'
+    DIST.mkdir(parents=True, exist_ok=True)
     version, build_version = native_versions(tag)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -320,18 +361,22 @@ def make_mac(page, tag, pack):
         (app / 'Contents/Resources').mkdir()
         android.run('lipo', '-create', *binaries, '-output', app / 'Contents/MacOS/fadian-notes')
         shutil.copy(rounded_icon(work), app / 'Contents/Resources/AppIcon.icns')
+        bundle_mac_service(page, app)
         with open(app / 'Contents/Info.plist', 'wb') as f:
             plistlib.dump({'CFBundleName': '法典笔记', 'CFBundleDisplayName': '法典笔记', 'CFBundleIdentifier': 'cn.fadian.notes',
                            'CFBundleExecutable': 'fadian-notes', 'CFBundleIconFile': 'AppIcon', 'CFBundlePackageType': 'APPL',
                            'CFBundleShortVersionString': version, 'CFBundleVersion': build_version, 'LSMinimumSystemVersion': '11.0',
                            'NSHighResolutionCapable': True, 'LSApplicationCategoryType': 'public.app-category.education'}, f)
         android.run('codesign', '--force', '--deep', '--sign', '-', app)
+        android.run('codesign', '--verify', '--deep', '--strict', app)
+        android.run('ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', app, archive)
         os.symlink('/Applications', work / 'dmg' / '应用程序')
         android.run('hdiutil', 'create', '-volname', '法典笔记', '-srcfolder', work / 'dmg', '-ov', '-format', 'UDZO', dmg, capture_output=True)
     if str(Path.home()).encode() in (binaries[0]).read_bytes():
         sys.exit('Mac 程序中含有本机路径，停止制作。')
     checksum(dmg)
-    return [dmg]
+    checksum(archive)
+    return [dmg, archive]
 
 
 def main():
@@ -364,7 +409,7 @@ def main():
                'web': [] if args.web_dir else [f'{pack.file}-网页版-{args.tag}', f'{pack.file}-网页版-{args.tag}.zip'],
                'android': [f'{pack.file}-安卓版-{args.tag}.apk'],
                'windows': [f'{pack.file}-Windows版-{args.tag}-安装程序.exe', f'{pack.file}-Windows版-{args.tag}-免安装.exe'],
-               'mac': [f'{pack.file}-Mac版-{args.tag}.dmg']}
+               'mac': [f'{pack.file}-Mac版-{args.tag}.dmg', f'fadian-notes-mac-{args.tag}.zip']}
     web_target = args.web_dir and (args.web_dir / pack.web if pack.web else args.web_dir)
     if web_target and (web_target / 'index.html').exists():
         sys.exit(f'{web_target} 已存在，不会覆盖。')

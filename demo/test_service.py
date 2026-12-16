@@ -117,12 +117,16 @@ class ServiceTests(unittest.TestCase):
     def test_ai_excerpt_and_ids_are_validated(self):
         self.configure()
         f=self.service.add_file('材料.txt','测试材料原文。'.encode())
-        self.service.analyze({'attachmentId':f['id']})
+        initial = self.service.analyze({'attachmentId':f['id']})
+        self.assertEqual(initial['added'], 1)
+        self.assertEqual(initial['proposals'], self.service.proposals)
         self.assertEqual(len(self.service.proposals),1)
         self.assertEqual(self.service.proposals[0]['status'],'pending')
         self.assertEqual(self.service.proposals[0]['attachmentId'],f['id'])
         self.assertEqual(self.service.snapshot['state'],None)
-        self.service.analyze({'attachmentId':f['id']})
+        repeated = self.service.analyze({'attachmentId':f['id']})
+        self.assertEqual(repeated['added'], 0)
+        self.assertEqual(repeated['proposals'], initial['proposals'])
         self.assertEqual(len(self.service.proposals),1)
         with self.assertRaises(ServiceError):
             self.service.analyze({'text':'没有这一句。'})
@@ -133,6 +137,9 @@ class ServiceTests(unittest.TestCase):
         self.service.resolve({'id':self.service.proposals[0]['id'],'status':'accepted','reviewed':True})
         self.assertEqual(self.service.proposals[0]['status'],'accepted')
         self.assertTrue(self.service.proposals[0]['reviewedAt'])
+        accepted = self.service.analyze({'attachmentId':f['id']})
+        self.assertEqual(accepted['added'], 0)
+        self.assertEqual(accepted['proposals'], self.service.proposals)
 
     def test_learning_context_and_optional_prompt(self):
         self.configure()

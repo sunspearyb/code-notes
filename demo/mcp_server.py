@@ -128,40 +128,45 @@ def run(name, args):
     if name == 'list_codes':
         return list_codes()
     pack, token = choose(args.get('code'))
+    return perform(name, args, pack, lambda body: call(pack['port'], '/api/agent', body, token))
+
+
+def perform(name, args, pack, invoke):
+    """Shared tool semantics for the HTTP and native transports."""
     body = {k: args[k] for k in ('ref', 'year', 'query') if args.get(k) is not None}
     if name in ACTIONS:
         body['action'] = ACTIONS[name]
     elif name == 'search':
         body['action'] = 'search'
     elif name == 'propose_note':
-        unit = call(pack['port'], '/api/agent', {**body, 'action': 'article'}, token)
+        unit = invoke({**body, 'action': 'article'})
         text = args['sourceText']
         digest = __import__('hashlib').sha256(json.dumps(args, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:24]
         body = {'action': 'propose', 'requestId': 'mcp-' + digest, 'assistant': str(args.get('assistant') or 'MCP AI助手')[:100], 'proposals': [{
             'kind': 'note', 'scope': {'kind': 'articles', 'year': unit['year'], 'unitIds': [unit['unitId']]}, 'title': args['title'],
             'sourceText': text, 'excerpt': args['excerpt'], 'question': args.get('question', ''), 'text': args['text'], 'methods': args.get('methods', [])}]}
-        result = call(pack['port'], '/api/agent', body, token)
+        result = invoke(body)
         return {'submitted': len(result['proposals']), 'article': unit['label'], 'status': '已提交为候选，等使用者在“关联阅读 → 新知导入”中审阅；审阅前不会进入笔记。'}
     else:
         raise Problem('没有这个工具。')
-    return {'code': pack['short'], 'result': call(pack['port'], '/api/agent', body, token)}
+    return {'code': pack['short'], 'result': invoke(body)}
 
 
-def respond(message):
+def respond(message, runner=run, tools=TOOLS, server_name='fadian-notes'):
     method, ident = message.get('method'), message.get('id')
     if ident is None:  # a notification
         return None
     if method == 'initialize':
         version = (message.get('params') or {}).get('protocolVersion') or '2024-11-05'
-        result = {'protocolVersion': version, 'capabilities': {'tools': {}}, 'serverInfo': {'name': 'fadian-notes', 'version': '1.0'}, 'instructions': METHOD_NOTE}
+        result = {'protocolVersion': version, 'capabilities': {'tools': {}}, 'serverInfo': {'name': server_name, 'version': '1.0'}, 'instructions': METHOD_NOTE}
     elif method == 'ping':
         result = {}
     elif method == 'tools/list':
-        result = {'tools': TOOLS}
+        result = {'tools': tools}
     elif method == 'tools/call':
         params = message.get('params') or {}
         try:
-            output, failed = run(params.get('name'), params.get('arguments') or {}), False
+            output, failed = runner(params.get('name'), params.get('arguments') or {}), False
         except Problem as problem:
             output, failed = {'error': str(problem)}, True
         except (KeyError, TypeError) as error:
@@ -174,7 +179,7 @@ def respond(message):
     return {'jsonrpc': '2.0', 'id': ident, 'result': result}
 
 
-def main():
+def main(runner=run, tools=TOOLS, server_name='fadian-notes', observe=None):
     for line in sys.stdin.buffer:
         line = line.strip()
         if not line:
@@ -184,7 +189,9 @@ def main():
         except ValueError:
             reply = {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32700, 'message': 'Parse error'}}
         else:
-            reply = respond(message) if isinstance(message, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'Invalid Request'}}
+            if observe and isinstance(message, dict):
+                observe(message)
+            reply = respond(message, runner, tools, server_name) if isinstance(message, dict) else {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'Invalid Request'}}
         if reply is not None:
             sys.stdout.buffer.write(json.dumps(reply, ensure_ascii=False).encode('utf-8') + b'\n')
             sys.stdout.buffer.flush()

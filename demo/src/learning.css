@@ -840,3 +840,30 @@ kbd{display:inline-block;padding:1px 7px;border:1px solid var(--line-strong);bor
  .tarot-example .tarot-card.picture,.tarot-deck .tarot-card.picture{width:126px}
  .tarot-options .settings-choices{display:grid;grid-template-columns:1fr;width:100%}
 }
+
+/* Mac local MCP controls */
+.assistant-panel .assistant-heading>div:only-child{align-items:flex-start;min-width:0;flex-shrink:1}
+.mcp-panel,.mcp-guide{padding:16px 18px;background:var(--sunken);border-radius:var(--radius-sm)}
+#mcp-presence{display:flex;gap:14px 26px;flex-wrap:wrap;margin-bottom:16px;line-height:1.6}
+#mcp-presence>div{min-width:0;overflow-wrap:anywhere}
+#mcp-presence span,.mcp-setup small,.mcp-setup code{display:block;font-size:12px;color:var(--muted)}
+#mcp-presence strong,.mcp-client strong{font-size:14px;font-weight:600}
+.mcp-setup p,.mcp-panel p{font-size:14px;line-height:1.75;overflow-wrap:anywhere}
+.mcp-setup p:empty,.mcp-panel p:empty{display:none}
+.mcp-setup h3,.mcp-setup summary{font-size:14px;margin:20px 0 6px;color:var(--brand);font-weight:600}
+.mcp-setup summary{cursor:pointer}
+.mcp-setup code{line-height:1.55;overflow-wrap:anywhere;margin-top:4px;white-space:normal}
+.mcp-client{padding:13px 0;display:flex;align-items:center;gap:10px;justify-content:space-between;border-bottom:1px solid var(--line)}
+.mcp-client>div{min-width:0}
+.mcp-client .btn{flex:none}
+.mcp-client strong+small{display:inline;margin-left:6px}
+.mcp-setup select,.mcp-setup textarea{width:100%;margin:7px 0 12px}
+.mcp-setup textarea{font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.mcp-setup [role=alert]{color:var(--brand)}
+@media(max-width:540px){
+  .mcp-panel,.mcp-guide{padding:12px}
+  #mcp-presence{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .mcp-client{flex-wrap:wrap}
+  .mcp-client>div{flex:1 1 150px}
+  .assistant-panel .ai-access{min-width:0;padding:10px}
+}

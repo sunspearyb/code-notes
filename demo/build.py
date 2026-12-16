@@ -13,7 +13,7 @@ root = Path(__file__).resolve().parent
 # Render only after all extensions have registered their views and event handlers.
 # A deep link can itself trigger a render, so avoid rendering the document twice.
 SCRIPTS = ['model.js', 'notebook.js', 'learning-model.js', 'study-export.js', 'shelf.js', 'app.js', 'marks.js', 'focus.js', 'settings.js', 'local-files.js', 'workspace.js', 'study.js',
-           'learning.js', 'relations.js', 'readings.js', 'statutes.js', 'smart.js', 'storage.js', 'analysis.js', 'games.js', 'desk.js', 'collections.js']
+           'learning.js', 'relations.js', 'readings.js', 'statutes.js', 'smart.js', 'connections.js', 'storage.js', 'analysis.js', 'games.js', 'desk.js', 'collections.js']
 
 
 def load_data(name):

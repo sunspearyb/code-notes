@@ -7,8 +7,11 @@
 //! storage folder, so their notes appear here unchanged.
 //! WebView2 keeps that storage under %LOCALAPPDATA%\FadianNotes, which the
 //! uninstaller leaves alone. Exports go to Downloads\法典笔记 through
-//! window.FadianShell.saveText; there is no local service in this edition.
+//! window.FadianShell.saveText. The Mac app connects to the bundled service by private pipe.
 #![windows_subsystem = "windows"]
+
+#[cfg(target_os = "macos")]
+mod native;
 
 use std::{borrow::Cow, fs, path::PathBuf};
 use tao::{
@@ -31,10 +34,32 @@ const HOME: &str = "https://fadian.localhost/index.html";
 const HOME: &str = "fadian://localhost/index.html";
 
 const BRIDGE: &str = r#"(() => {
-  let next = 0; const waiting = {};
+  // Random per-document prefix: delayed responses cannot resolve the next book’s promises.
+  let next = crypto.getRandomValues(new Uint32Array(1))[0] * 1048576; const waiting = {};
   window.__fadianReply = (id, ok, message) => { const w = waiting[id]; delete waiting[id]; if (w) (ok ? w[0] : w[1])(ok ? message : new Error(message)); };
   const send = body => new Promise((resolve, reject) => { const id = ++next; waiting[id] = [resolve, reject]; window.ipc.postMessage(JSON.stringify({ id, ...body })); });
   window.FadianShell = { edition: '@EDITION@', saveText(name, text, type) { return send({ name, text }); }, saveBytes(name, base64) { return send({ name, base64 }); } };
+  if ('@NATIVE@' === 'yes') {
+    let stopped = false;
+    window.__fadianServiceStopped = () => {
+      stopped = true;
+      window.dispatchEvent(new Event('fadian-service-stopped'));
+      for (const id of Object.keys(waiting)) if (waiting[id].service) window.__fadianReply(id,false,'本机服务已停止，请重新打开法典笔记。');
+    };
+    Object.assign(window.FadianShell, {
+      localService: true,
+      nativeService(book, route, token, body) {
+        return new Promise((resolve, reject) => {
+          if (stopped) return reject(new Error('请重开法典笔记。若仍失败，请重新解压完整的应用。'));
+          const id = ++next;
+          const timer = setTimeout(() => window.__fadianReply(id,false,'本机服务响应超时。'), ['analyze','search'].includes(route) ? 360000 : 30000);
+          waiting[id] = [value => {clearTimeout(timer);resolve(value);}, err => {clearTimeout(timer);reject(err);}];
+          waiting[id].service = true;
+          window.ipc.postMessage(JSON.stringify({id,book,route,token,body}));
+        });
+      }
+    });
+  }
 })();"#;
 
 const SELFTEST: &str = r#"addEventListener('load', () => setTimeout(async () => {
@@ -48,6 +73,8 @@ const SELFTEST: &str = r#"addEventListener('load', () => setTimeout(async () => 
 
 enum UserEvent {
     Reply(u64, bool, String),
+    #[cfg(target_os = "macos")]
+    Service(String),
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Menu(String),
 }
@@ -77,7 +104,11 @@ fn page_for(path: &str) -> Option<&'static [u8]> {
 }
 
 fn own_page(url: &str) -> bool {
-    url.starts_with("https://fadian.localhost/") || url.starts_with("fadian://")
+    if cfg!(target_os = "macos") {
+        url.starts_with("fadian://localhost/")
+    } else {
+        url.starts_with("https://fadian.localhost/") || url.starts_with("fadian://")
+    }
 }
 
 /// Save into Downloads\法典笔记 without overwriting an earlier export.
@@ -125,6 +156,10 @@ fn window_icon() -> Option<Icon> {
 }
 
 fn main() -> wry::Result<()> {
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
+        native::run_mcp();
+    }
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     // On a Mac, Copy and Paste need an Edit menu; the View menu zooms the page as a browser does.
@@ -144,10 +179,12 @@ fn main() -> wry::Result<()> {
         .unwrap_or_else(std::env::temp_dir)
         .join("FadianNotes");
     let mut context = WebContext::new(Some(data));
+    #[cfg(target_os = "macos")]
+    let service = native::start(proxy.clone()).ok();
     let builder = WebViewBuilder::new_with_web_context(&mut context)
         .with_background_color((250, 248, 240, 255))
         .with_clipboard(true)
-        .with_initialization_script(&BRIDGE.replace("@EDITION@", if cfg!(target_os = "macos") { "Mac 版" } else { "Windows 版" }))
+        .with_initialization_script(&BRIDGE.replace("@NATIVE@", if cfg!(target_os = "macos") { "yes" } else { "no" }).replace("@EDITION@", if cfg!(target_os = "macos") { "Mac 版" } else { "Windows 版" }))
         .with_custom_protocol("fadian".into(), |_id, request| {
             let page = page_for(request.uri().path());
             Response::builder()
@@ -163,6 +200,13 @@ fn main() -> wry::Result<()> {
                 std::process::exit(0);
             }
             let id = message["id"].as_u64().unwrap_or(0);
+            #[cfg(target_os = "macos")]
+            if message["route"].is_string() {
+                if !service.as_ref().is_some_and(|sender| sender.send(message.to_string()).is_ok()) {
+                    let _ = proxy.send_event(UserEvent::Reply(id, false, "内置服务未启动，请重开应用或重新解压完整的安装包。".into()));
+                }
+                return;
+            }
             let name = message["name"].as_str().unwrap_or("");
             let result = match message["base64"].as_str() {
                 Some(data) => base64(data).and_then(|bytes| save(name, &bytes)),
@@ -178,12 +222,12 @@ fn main() -> wry::Result<()> {
             if own_page(&url) {
                 return true;
             }
-            let _ = open::that_detached(&url);
+            if url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:") { let _ = open::that_detached(&url); }
             false
         })
         .with_new_window_req_handler(|url, _features| {
             if !own_page(&url) {
-                let _ = open::that_detached(&url);
+                if url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:") { let _ = open::that_detached(&url); }
             }
             NewWindowResponse::Deny
         })
@@ -212,6 +256,17 @@ fn main() -> wry::Result<()> {
             Event::UserEvent(UserEvent::Reply(id, ok, text)) => {
                 let text = serde_json::to_string(&text).unwrap();
                 let _ = webview.evaluate_script(&format!("window.__fadianReply({id},{ok},{text})"));
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(UserEvent::Service(line)) => {
+                if line.is_empty() {
+                    let _ = webview.evaluate_script("window.__fadianServiceStopped?.()");
+                } else if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&line) {
+                    if let Some(id) = parsed["id"].as_u64() {
+                        let reply = serde_json::to_string(&line).unwrap();
+                        let _ = webview.evaluate_script(&format!("window.__fadianReply?.({id},true,{reply})"));
+                    }
+                }
             }
             #[cfg(target_os = "macos")]
             Event::UserEvent(UserEvent::Menu(id)) => {

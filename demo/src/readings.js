@@ -79,8 +79,8 @@ function showCategoryForm(key,{record=null,preset={}}={}){
 // ---------- Search across everything the reader has ----------
 const searchBeforeReadings=renderSearch;
 renderSearch=function(){
-  const q=ui.search.trim(),base=searchBeforeReadings();if(!q||resolveReference(q))return base;
-  const low=q.toLowerCase(),hit=t=>String(t||'').toLowerCase().includes(low);
+  const q=ui.search.trim(),articles=searchArticles(q),base=searchBeforeReadings(articles);if(!q||articles.reference)return base;
+  const low=q.toLowerCase(),term=normalizeSearchText(q),hit=t=>normalizeSearchText(t).includes(term);
   const excerpt=t=>{const at=t.toLowerCase().indexOf(low),start=Math.max(0,at-50);return (start?'…':'')+esc(t.slice(start,start+200)).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),m=>`<mark>${m}</mark>`);};
   const enYear=DATA.english?.texts[state.year]?state.year:M.years.at(-1),english=DATA.english?M.units.filter(u=>(DATA.english.texts[enYear]?.[u.id]||[]).some(hit)).slice(0,60):[];
   const relations=state.materialRelations.filter(r=>hit(relationSearchText(r)));

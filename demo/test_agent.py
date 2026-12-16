@@ -105,6 +105,19 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(len(handle(self.s, self.body)['proposals']), 1)
         self.assertTrue(self.s.config['agentEnabled'])
 
+    def test_hidden_reviewed_note_also_hides_the_duplicate_reason(self):
+        self.s.snapshot = {'revision': 1, 'state': {
+            'notes': [{'id': 'n', 'unitId': 'a33', 'year': 2018, 'private': True, 'text': '隐藏改稿',
+                       'evidenceIds': ['m'], 'ai': {'proposalId': 'p'}}],
+            'materials': [{'id': 'm', 'unitId': 'a33', 'year': 2018, 'reason': '隐藏原稿'},
+                          {'id': 'public', 'unitId': 'a33', 'year': 2018, 'title': '公开材料'}],
+            'materialRelations': [{'ai': {'proposalId': 'p'}, 'text': '隐藏原稿',
+                                   'scope': {'kind': 'articles', 'year': 2018, 'unitIds': ['a33']}}]}}
+        self.assertFalse(handle(self.s, {'action': 'search', 'query': '隐藏原稿'}))
+        result = handle(self.s, {'action': 'materials', 'ref': '33'})
+        self.assertEqual([m['title'] for m in result['materials']], ['公开材料'])
+        self.assertFalse(result['relations'])
+
     def test_questions_by_method(self):
         self.s.settings({'aiAccess': 'read', 'aiReadNotes': False})
         article = handle(self.s, {'action': 'article', 'ref': '《中华人民共和国宪法》第三十三条第三款'})
@@ -120,6 +133,43 @@ class AgentTests(unittest.TestCase):
         self.assertTrue(changed[0]['amendments'] and any(op['type'] == 'insert' for op in changed[0]['changes']))
         for bad in ('第九百九十九条', '乱写', ''):
             with self.assertRaises(ServiceError):handle(self.s, {'action': 'article', 'ref': bad})
+
+    def test_article_records_follow_the_requested_year_and_scope(self):
+        old = {'unitId': 'a33', 'year': 1982}
+        current = {'unitId': 'a33', 'year': 2018}
+        self.s.save_snapshot({'revision': 0, 'state': {
+            'schemaVersion': 2, 'bookId': 'cn-constitution',
+            'notes': [{**old, 'text': '旧版笔记'}, {**current, 'text': '新版笔记'},
+                      {**current, 'text': '隐藏笔记', 'private': True}],
+            'materials': [{**old, 'title': '旧版材料'}, {**current, 'title': '新版材料'}],
+            'groups': [{'id': 'study', 'name': '合读第三十三条', 'anchors': [current]}],
+            'links': [{'from': [old], 'to': [{'unitId': 'a37', 'year': 2018}], 'reason': '跨年对读'}],
+            'materialRelations': [
+                {'title': '全书笔记', 'scope': {'kind': 'constitution', 'year': 2018}},
+                {'title': '第二章材料', 'scope': {'kind': 'structure', 'year': 2018, 'nodeId': 'rights'}},
+                {'title': '第三章第一节材料', 'scope': {'kind': 'structure', 'year': 2018, 'nodeId': 'npc'}},
+                {'title': '自定部分材料', 'scope': {'kind': 'group', 'year': 2018, 'groupId': 'study'}},
+                {'title': '旧年关联', 'scope': {'kind': 'articles', 'year': 1982, 'unitIds': ['a33']}},
+                {'title': '修正案材料', 'scope': {'kind': 'amendment', 'year': 2004}},
+            ],
+        }})
+
+        def read(action, unit_id='a33', year=2018):
+            return handle(self.s, {'action': action, 'unitId': unit_id, 'year': year})
+
+        self.assertEqual([n['text'] for n in read('notes', year=1982)['notes']], ['旧版笔记'])
+        self.assertEqual([n['text'] for n in read('notes')['notes']], ['新版笔记'])
+        self.assertEqual([(m['title'], m['year']) for m in read('materials', year=1982)['materials']], [('旧版材料', 1982)])
+        self.assertEqual([m['title'] for m in read('materials')['materials']], ['新版材料'])
+        self.assertEqual([m['title'] for m in read('materials', year=1982)['relations']], ['旧年关联'])
+        self.assertEqual([m['title'] for m in read('materials')['relations']], ['全书笔记', '第二章材料', '自定部分材料'])
+        self.assertEqual([m['title'] for m in read('materials', 'a1')['relations']], ['全书笔记'])
+        self.assertEqual([m['title'] for m in read('materials', 'a57')['relations']], ['全书笔记', '第三章第一节材料'])
+        self.assertEqual([m['title'] for m in read('materials', year=2004)['relations']], ['修正案材料'])
+        self.assertEqual(read('materials', 'a37', 2004)['relations'], [])
+        self.assertEqual(read('context', year=1982)['partsByReader'], [])
+        self.assertEqual(read('context')['linkedByReader'], [])
+        self.assertEqual(read('context', year=1982)['linkedByReader'][0]['with'][0]['year'], 2018)
 
     def test_between_codes(self):
         import cross_code, json

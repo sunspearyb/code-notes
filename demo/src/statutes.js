@@ -147,7 +147,7 @@ function crossLocate(book,code,article){
   return found[0];
 }
 async function crossApi(action,body={}){
-  if(service.connected&&!DATA.codes.some(b=>b.personal&&(body.code===b.name||body.code===b.short||body.code===b.fullName)))return api('cross',{...body,action});
+  if(service.connected&&!service.native&&!DATA.codes.some(b=>b.personal&&(body.code===b.name||body.code===b.short||body.code===b.fullName)))return api('cross',{...body,action});
   const codes=DATA.codes||[];
   if(action==='back'){
     const records=[];

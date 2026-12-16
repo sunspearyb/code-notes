@@ -158,7 +158,10 @@ def extract_text(name, raw):
 
 
 class LocalService:
-    def __init__(self, project, data_dir=None, transport=request_json, export_dir=None):
+    def __init__(self, project, data_dir=None, transport=request_json, export_dir=None, *, book=None):
+        # Native pages share one process. Bind the immutable text to each service,
+        # independently of the command-line edition's default book.
+        codex = book['codex'] if book else CODEX
         self.project = Path(project)
         self.home = Path(data_dir) if data_dir else self.project / EDITION['dataDirectory']
         # Shared by the services of all codes; a test's own data folder keeps to itself.
@@ -173,7 +176,7 @@ class LocalService:
         self.config = read_json(self.home / 'settings.json', {
             'baseUrl': 'https://api.deepseek.com', 'model': '',
             'searchUrl': 'https://api.bocha.cn/v1/web-search',
-            'query': CODEX.get('searchQuery', CODEX['name']),
+            'query': codex.get('searchQuery', codex['name']),
             'searchHours': 0, 'backupMinutes': 0, 'backupDirectory': '', 'autoAnalyze': False})
         self.config.setdefault('autoAnalyzeUploads', False)
         self.config.setdefault('agentEnabled', False)
@@ -196,9 +199,9 @@ class LocalService:
         self.activity = read_json(self.home / 'activity.json', {'backupAt': None, 'searchAt': None, 'error': '', 'lastBackup': ''})
         # The data pack (codes/<name>/codex.json, chosen in edition.py) supplies the text, wording and book id.
         pack = self.project / 'demo/codes' / CODEX_NAME
-        codex = self.codex = CODEX
+        self.codex = codex
         self.book_id = codex['id']
-        history = json.loads((pack / codex['files']['history']).read_text(encoding='utf-8'))
+        history = book['history'] if book else json.loads((pack / codex['files']['history']).read_text(encoding='utf-8'))
         self.years = tuple(history['years'])
         self.units = history['units']
         self.amendments = history['amendments']
@@ -514,12 +517,22 @@ class LocalService:
         except (KeyError, TypeError, ValueError):
             raise ServiceError('模型结果未通过来源或条目核验，未写入笔记。请缩小材料范围后重试。')
         with self.lock:
-            # A repeated request must not multiply identical candidates.
+            saved = list(self.proposals)
+            result = {}
             for proposal in output:
-                if not any(x['sourceDigest'] == proposal['sourceDigest'] and x['unitId'] == proposal['unitId'] and x['text'] == proposal['text'] and x.get('scope', {'kind':'articles','year':x['year'],'unitIds':[x['unitId']]}) == proposal['scope'] for x in self.proposals):
-                    self.proposals.append(proposal)
-            write_json(self.home / 'proposals.json', self.proposals)
-        return {'proposals': output, 'usage': response.get('usage', {})}
+                existing = next((x for x in saved
+                                 if x['sourceDigest'] == proposal['sourceDigest'] and x['unitId'] == proposal['unitId']
+                                 and x['text'] == proposal['text']
+                                 and x.get('scope', {'kind': 'articles', 'year': x['year'], 'unitIds': [x['unitId']]}) == proposal['scope']), None)
+                if existing is None:
+                    saved.append(proposal)
+                    existing = proposal
+                result[existing['id']] = existing
+            added = len(saved) - len(self.proposals)
+            if added:
+                write_json(self.home / 'proposals.json', saved)
+                self.proposals = saved
+            return {'proposals': copy.deepcopy(list(result.values())), 'added': added, 'usage': response.get('usage', {})}
 
     def resolve(self, body):
         if body.get('status') not in ('accepted', 'ignored', 'pending'):

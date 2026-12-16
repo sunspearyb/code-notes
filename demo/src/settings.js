@@ -79,7 +79,7 @@ document.addEventListener('click',event=>{
 });
 // In the apps (Windows, Mac, Android) every code opens in the same window; reopening the app goes back
 // to the code used last. The teacher's Mac app remembers this itself.
-if(!CODEX.personal&&!new URL(location.href).searchParams.has('law')&&SHELL&&!SHELL.localService&&(DATA.codes||[]).length>1){
+if(!CODEX.personal&&!new URL(location.href).searchParams.has('law')&&SHELL&&(!SHELL.localService||nativeAI)&&(DATA.codes||[]).length>1){
   try{
     const first=!sessionStorage.getItem('fadian-opened'),last=(DATA.codes||[]).find(c=>c.id===localStorage.getItem('fadian-last-code'));
     sessionStorage.setItem('fadian-opened','1');

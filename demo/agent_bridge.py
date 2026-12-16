@@ -34,6 +34,33 @@ def walk(nodes, trail=()):
         yield from walk(node.get('children', []), trail + (node,))
 
 
+def unit_path(service, unit_id):
+    order = {unit['id']: i for i, unit in enumerate(service.units)}
+    at = order[unit_id]
+    return [node for node, _ in walk(service.codex.get('structure', []))
+            if order.get(node.get('from'), len(order)) <= at <= order.get(node.get('to'), -1)]
+
+
+def anchors_touch(anchors, unit_id, year):
+    return any(a.get('unitId') == unit_id and a.get('year') == year for a in anchors or [])
+
+
+def relation_covers(scope, unit, year, node_ids, group_ids):
+    if scope.get('year') != year:
+        return False
+    kind = scope.get('kind')
+    if kind == 'articles':
+        return unit['id'] in scope.get('unitIds', [])
+    if kind == 'structure':
+        return scope.get('nodeId') in node_ids
+    if kind == 'group':
+        return scope.get('groupId') in group_ids
+    if kind == 'amendment':
+        version = unit['versions'][str(year)]
+        return bool(version.get('amendments') or version.get('changed'))
+    return kind == 'constitution'
+
+
 def find_unit(service, body, units, year):
     """The article meant by unitId, or by ref: “第三十三条”“33”“个人信息保护法第十三条”“第一百二十条之一”“序言第七自然段”."""
     if body.get('unitId'):
@@ -104,8 +131,21 @@ def handle(service, body):
     with service.lock:
         state = copy.deepcopy(service.snapshot.get('state') or {})
         # Notes marked 对AI助手隐藏 never leave; without permission to read notes, nothing the reader wrote does.
+        # A reviewed suggestion also has a relation and a material whose "reason"
+        # repeats the user's note. Do not return these copies through search or materials.
+        hidden = [n for n in state.get('notes', []) if n.get('private')]
+        evidence = {key for n in hidden for key in n.get('evidenceIds', [])}
+        proposals = {n['ai']['proposalId'] for n in hidden if (n.get('ai') or {}).get('proposalId')}
+        copies = {(n.get('unitId'), n.get('year'), n.get('text')) for n in hidden}
+        def visible_relation(r):
+            if r.get('private') or (r.get('ai') or {}).get('proposalId') in proposals:
+                return False
+            scope = r.get('scope') or {}
+            return not any((uid, scope.get('year'), r.get('text')) in copies for uid in scope.get('unitIds', []))
         state['notes'] = [n for n in state.get('notes', []) if not n.get('private')]
-        state['materialRelations'] = [r for r in state.get('materialRelations', []) if not r.get('private')]
+        state['materialRelations'] = [r for r in state.get('materialRelations', []) if visible_relation(r)]
+        state['materials'] = [m for m in state.get('materials', []) if m.get('id') not in evidence
+                              and (m.get('unitId'), m.get('year'), m.get('reason')) not in copies]
         # Compatibility with old backups does not give an assistant access to legacy discussions.
         for key in ('people', 'discussions'):
             state.pop(key, None)
@@ -115,7 +155,6 @@ def handle(service, body):
             for key in ('drafts', 'subtitles', 'memoryCards', 'guideEdits'):
                 state[key] = {}
         units = [u for u in service.units if u['versions'][str(year)]['exists']]
-        touches = lambda anchors, uid: any(a.get('unitId') == uid for a in anchors or [])
         if action == 'catalogue':
             return {'year': year, 'units': [{'id': u['id'], 'label': describe(service, u, year)['label']} for u in units]}
         if action == 'book':
@@ -128,7 +167,7 @@ def handle(service, body):
             return {'unitId': unit_id, 'year': year, 'version': unit['versions'][str(year)],
                     'notes': [n for n in state.get('notes', []) if n.get('unitId') == unit_id and n.get('year') == year],
                     'materials': [m for m in state.get('materials', []) if m.get('unitId') == unit_id and m.get('year') == year],
-                    'links': [l for l in state.get('links', []) if any(a.get('unitId') == unit_id and a.get('year') == year for a in l.get('from', []) + l.get('to', []))]}
+                    'links': [l for l in state.get('links', []) if anchors_touch(l.get('from', []) + l.get('to', []), unit_id, year)]}
         # ---------- One question per method of interpretation ----------
         if action == 'article':  # 文义：条文说了什么
             unit = find_unit(service, body, units, year)
@@ -137,9 +176,7 @@ def handle(service, body):
                     'method': '文义解释', 'notice': NOTICE}
         if action == 'context':  # 体系：它在哪里，和谁相连
             unit = find_unit(service, body, units, year)
-            order = {u['id']: i for i, u in enumerate(service.units)}
-            at = order[unit['id']]
-            path = [n for n, _ in walk(service.codex.get('structure', [])) if order.get(n.get('from'), 1e9) <= at <= order.get(n.get('to'), -1)]
+            path = unit_path(service, unit['id'])
             position = units.index(unit)
             brief = lambda u: {**describe(service, u, year), 'firstLine': u['versions'][str(year)]['paragraphs'][0][:60]}
             other = lambda l: [describe(service, u, a.get('year', year)) | {'quote': a.get('quote', '')} for a in l.get('from', []) + l.get('to', [])
@@ -149,8 +186,8 @@ def handle(service, body):
                                   'from': n['from'], 'to': n['to']} for n in path],
                     'previous': brief(units[position - 1]) if position else None,
                     'next': brief(units[position + 1]) if position + 1 < len(units) else None,
-                    'linkedByReader': [{'with': other(l), 'reason': l.get('reason', '')} for l in state.get('links', []) if touches(l.get('from', []) + l.get('to', []), unit['id'])],
-                    'partsByReader': [{'name': g['name'], 'description': g.get('description', '')} for g in state.get('groups', []) if touches(g.get('anchors'), unit['id'])],
+                    'linkedByReader': [{'with': other(l), 'reason': l.get('reason', '')} for l in state.get('links', []) if anchors_touch(l.get('from', []) + l.get('to', []), unit['id'], year)],
+                    'partsByReader': [{'name': g['name'], 'description': g.get('description', '')} for g in state.get('groups', []) if anchors_touch(g.get('anchors'), unit['id'], year)],
                     'readerRecords': '已包含' if notes_ok else '使用者未允许读取笔记，这里只有法典自身的结构',
                     'method': '体系解释', 'notice': NOTICE}
         if action == 'history':  # 历史：它怎样变成现在这样
@@ -170,9 +207,15 @@ def handle(service, body):
         if action == 'materials':  # 目的：使用者收集的立法说明、案例、配套规定
             need_notes()
             unit = find_unit(service, body, units, year)
-            relations = [r for r in state.get('materialRelations', []) if r.get('scope', {}).get('kind') != 'articles' or unit['id'] in r['scope'].get('unitIds', [])]
-            trim = lambda r: {k: (v[:4000] if isinstance(v, str) else v) for k, v in r.items() if k in ('title', 'type', 'category', 'details', 'question', 'text', 'reason', 'sourceText', 'url', 'methods', 'verification', 'scope')}
-            return {**describe(service, unit, year), 'materials': [trim(m) for m in state.get('materials', []) if m.get('unitId') == unit['id']],
+            node_ids = {node['id'] for node in unit_path(service, unit['id'])}
+            group_ids = {group['id'] for group in state.get('groups', [])
+                         if anchors_touch(group.get('anchors'), unit['id'], year)}
+            relations = [r for r in state.get('materialRelations', [])
+                         if relation_covers(r.get('scope') or {}, unit, year, node_ids, group_ids)]
+            material_fields = ('title', 'type', 'category', 'details', 'question', 'text', 'reason', 'sourceText',
+                               'url', 'methods', 'verification', 'scope', 'year')
+            trim = lambda r: {k: (v[:4000] if isinstance(v, str) else v) for k, v in r.items() if k in material_fields}
+            return {**describe(service, unit, year), 'materials': [trim(m) for m in state.get('materials', []) if m.get('unitId') == unit['id'] and m.get('year') == year],
                     'relations': [trim(r) for r in relations], 'method': '目的解释及其他', 'notice': NOTICE}
         if action == 'notes':  # 使用者自己的理解
             need_notes()
@@ -180,7 +223,7 @@ def handle(service, body):
             origin = lambda n: f"AI助手建议（{n['ai'].get('model', '')}），经本人审阅" if n.get('ai') else '讲义导入' if n.get('imported') else '示例' if n.get('example') else '本人'
             notes = [{'year': n.get('year'), 'question': n.get('question', ''), 'text': n.get('text', ''), 'quote': n.get('quote', ''),
                       'methods': n.get('methods', []), 'origin': origin(n), 'updatedAt': n.get('updatedAt')}
-                     for n in state.get('notes', []) if n.get('unitId') == unit['id']]
+                      for n in state.get('notes', []) if n.get('unitId') == unit['id'] and n.get('year') == year]
             return {**describe(service, unit, year), 'notes': notes, 'notice': NOTICE}
         if action == 'files':
             need_notes()

@@ -1,6 +1,6 @@
 'use strict';
 Object.assign(ui,{revisionYear:null,revisionFocus:true,recall:true,revealed:false,memoryMode:'whole',materialTab:'files'});
-const service={connected:false,token:'',revision:0,status:null,files:[],proposals:[],backups:[],saving:false,pending:false,error:'',busy:''};
+const service={native:nativeAI,connected:false,token:'',revision:0,status:null,files:[],proposals:[],backups:[],saving:false,pending:false,error:'',busy:''};
 
 function shortTitle(unit){return M.subtitle(state,unit.id);}
 function noteDisplayControl(){return `<div class="note-display"><span>显示</span><div class="segmented" aria-label="笔记显示方式">${[['hidden','隐藏'],['summary','摘要'],['full','全文']].map(([mode,title])=>`<button data-action="notes-mode" data-mode="${mode}" class="${state.preferences.noteMode===mode?'active':''}" aria-pressed="${state.preferences.noteMode===mode}">${title}</button>`).join('')}</div></div>`;}
@@ -73,23 +73,58 @@ function editGuide(key){
 }
 
 async function api(path,body){
+  if(nativeAI){
+    const reply=JSON.parse(await SHELL.nativeService(CODEX.id,path,service.token,body));
+    if(reply.error)throw Object.assign(Error(reply.error),{status:reply.status,data:reply.data});
+    return reply.value;
+  }
   if(!service.connected&&path!=='session')throw Error(serviceFreeEdition()?serviceFreeEdition()+'不连接本机服务。上传附件、AI助手和目录备份，请在电脑上使用 PC&Mac 通用版，并用其中的启动文件打开。':'本机服务未连接。请双击文件夹中的启动程序（Mac 为 .command 文件，Windows 为 .bat 文件）。');
   const response=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Fadian-Token':service.token},...(body===undefined?{}:{body:JSON.stringify(body)})});
   const value=await response.json();if(!response.ok){const error=Error(value.error||'本机操作失败');error.status=response.status;error.data=value.data;throw error;}return value;
 }
+// Existing attachment ids and bytes remain in IndexedDB. Reconcile additions from
+// either side (old app, JSON imports, directory restores and assistant uploads).
+async function syncNativeFiles(files){
+  const keys=await localFiles.ids();
+  const signature=JSON.stringify([keys,files.map(f=>[f.id,f.sha256])]);
+  if(signature===service.fileSignature)return;
+  const local=await localFiles.list(),ids=new Map(local.map(f=>[f.id,f]));
+  for(const f of files){
+    const saved=ids.get(f.id);
+    if(!saved)await localFiles.importAll([await api('native-file',{id:f.id})]);
+    else if(/^[a-f0-9]{64}$/.test(saved.sha256)&&saved.sha256!==f.sha256)throw Error('附件编号冲突，已保留原文件。');
+  }
+  const known=new Set(files.map(f=>f.id));
+  for(const f of local){
+    if(known.has(f.id))continue;
+    const bytes=new Uint8Array((await localFiles.get(f.id)).data);
+    let binary='';
+    for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+    files.push(await api('native-import',{...f,content:btoa(binary)}));
+  }
+  if(keys.length===files.length&&keys.every(id=>known.has(id)))service.fileSignature=signature;
+}
 async function refreshService(){
   if(!service.connected){await loadLocalFiles();return;}
   const [status,files,proposals,backups]=await Promise.all(['status','attachments','proposals','backups'].map(x=>api(x)));
+  if(nativeAI)await syncNativeFiles(files);
   Object.assign(service,{status,files,proposals,backups});
 }
-let saveTimer;
+let saveTimer,saveInFlight;
 const browserPersist=persist;
 // Turning pages changes only the place being read and the reading preferences. These stay in this
 // browser; the file on disk is written again only when the notes themselves have changed.
 persist=function(){browserPersist();if(service.connected&&service.content!==undefined&&M.contentOf(state)===service.content)return;try{localStorage.setItem(KEY+'-dirty','1');}catch{}if(!unreadableBackup&&service.connected){service.pending=true;clearTimeout(saveTimer);saveTimer=setTimeout(saveToService,650);}};
 async function saveToService(){
-  if(service.saving||!service.connected||unreadableBackup)return;
+  if(saveInFlight)return saveInFlight;
+  if(!service.connected||unreadableBackup)return false;
+  if(!service.pending)return true;
   service.saving=true;
+  saveInFlight=writePendingSnapshot();
+  try{return await saveInFlight;}
+  finally{saveInFlight=null;service.saving=false;const el=document.querySelector('.save-state');if(el)el.innerHTML=`<span class="dot ${service.error?'off':''}"></span>${service.error?'本机文件未保存 · 请导出备份':storageAvailable?(nativeAI?'已保存在这台 Mac':'已保存在浏览器和本机'):(nativeAI?'已存本机副本 · 原书库写入失败':'已存本机 · 浏览器保存失败')}`;}
+}
+async function writePendingSnapshot(){
   try{
     while(service.pending){
       service.pending=false;
@@ -103,8 +138,8 @@ async function saveToService(){
         }else throw error;
       }
     }
-  }catch(error){service.error=error.message;toast('本机文件保存未完成：'+error.message);}
-  finally{service.saving=false;const el=document.querySelector('.save-state');if(el)el.innerHTML=`<span class="dot ${service.error?'off':''}"></span>${service.error?'本机文件未保存 · 请导出备份':storageAvailable?'已保存在浏览器和本机':'已存本机 · 浏览器保存失败'}`;}
+    return true;
+  }catch(error){service.error=error.message;toast('本机文件保存未完成：'+error.message);return false;}
 }
 async function withServiceTask(title,operation){
   if(service.busy){toast('当前正在'+service.busy+'，请稍候。');return;}
@@ -113,14 +148,14 @@ async function withServiceTask(title,operation){
   catch(error){service.error=error.message;toast(error.message);}
   finally{try{await refreshService();}catch(error){service.error=service.error||error.message;}service.busy='';render();}
 }
-function connectionNotice(){if(window.FadianAndroid||window.FadianApple||CODEX.personal)return '';return service.connected?'':serviceFreeEdition()?`<div class="hint-panel"><strong>${serviceFreeEdition()}不连接本机服务</strong><p>阅读、笔记、上传附件都照常可用，附件保存在这台设备上。AI助手的模型接口和联网检索，请在电脑上使用 PC&Mac 通用版，并用其中的启动文件打开。</p></div>`:`<div class="hint-panel"><strong>本机服务未连接</strong><p>阅读、笔记、上传附件都照常可用，附件保存在这个浏览器中。要自动提取 PDF 文字、使用AI助手或备份到目录，请双击文件夹中的启动程序：Mac 为 .command 文件，Windows 为 .bat 文件。</p></div>`;}
+function connectionNotice(){if(nativeAI)return service.connected?'':`<div class="hint-panel">${service.error?'内置服务暂不可用。可继续阅读、记笔记和使用本机附件。请重开应用。若仍无法连接，请重新解压完整的 Mac 安装包。':'正在连接这台 Mac 上的内置服务…'}</div>`;if(window.FadianAndroid||window.FadianApple||CODEX.personal)return '';return service.connected?'':serviceFreeEdition()?`<div class="hint-panel"><strong>${serviceFreeEdition()}不连接本机服务</strong><p>阅读、笔记、上传附件都照常可用，附件保存在这台设备上。AI助手的模型接口和联网检索，请在电脑上使用 PC&Mac 通用版，并用其中的启动文件打开。</p></div>`:`<div class="hint-panel"><strong>本机服务未连接</strong><p>阅读、笔记、上传附件都照常可用，附件保存在这个浏览器中。要自动提取 PDF 文字、使用AI助手或备份到目录，请双击文件夹中的启动程序：Mac 为 .command 文件，Windows 为 .bat 文件。</p></div>`;}
 function renderAI(){
   const status=service.status,c=status?.config||{},activity=status?.activity||{};
   return `${pageHead('AI助手','围绕选定的范围整理材料，关注新的资料。',`<button class="btn primary" data-action="relation-import">前往新知导入</button>`)}<div class="ai-workbench"><div><h3>从一份材料开始</h3><p>先选定${esc(CODEX.whole)}、某次修正案或若干条文，再请AI助手提出待核的关联建议。</p></div><button class="btn" data-action="relation-candidates">审阅建议（${service.proposals.filter(p=>p.status==='pending').length}）</button></div>${connectionNotice()}${service.error?`<p class="service-error" role="alert">${esc(service.error)}</p>`:''}${service.busy?`<p class="service-progress" role="status">正在${esc(service.busy)}…</p>`:''}<form id="ai-settings-form" class="settings-grid"><section class="settings-card"><h3>模型接口</h3><p>分析选定的材料，提出与条文关联的候选笔记。原文摘录与模型整理的内容分开保存。</p><div class="connection-badge"><span class="dot ${status?.aiConnected?'':'off'}"></span>${status?.aiConnected?'密钥已设置 · 以实际分析结果检验连接':'未连接模型'}</div><label for="ai-base">模型服务地址（兼容 Chat Completions）</label><input id="ai-base" name="baseUrl" type="url" required value="${esc(c.baseUrl||'')}" placeholder="填写服务商提供的地址"><label for="ai-model">模型名称</label><input id="ai-model" name="model" value="${esc(c.model||'')}" placeholder="按服务商控制台填写"><label for="ai-key">API Key</label><input id="ai-key" name="apiKey" type="password" autocomplete="off" placeholder="${status?.aiConnected?'已设置；留空则保持不变':'只保存在本次运行的服务中'}"><label class="check"><input name="clearApiKey" type="checkbox">清除已设置的模型密钥</label><label class="check"><input name="autoAnalyzeUploads" type="checkbox" ${c.autoAnalyzeUploads?'checked':''}>上传后按${esc(CODEX.whole)}自动提出关联建议</label><p class="note-source">材料会发送给所选服务商，按其接口用量计费。密钥不写入笔记、备份或网盘；停止本机服务后需重新填写。请向所选服务商查询接口和费用。</p></section><section class="settings-card"><h3>联网检索</h3><p>检索近一周的资料，保存能取得的网页正文或 PDF，再形成待核的候选笔记。</p><div class="connection-badge"><span class="dot ${status?.searchConnected?'':'off'}"></span>${status?.searchConnected?'搜索密钥已设置':'未连接联网检索'}</div><label for="search-api">博查 Web Search 地址</label><input id="search-api" name="searchUrl" type="url" required value="${esc(c.searchUrl||'https://api.bocha.cn/v1/web-search')}"><label for="search-key">搜索 API Key</label><input id="search-key" name="searchKey" type="password" autocomplete="off" placeholder="与模型密钥分别设置"><label class="check"><input name="clearSearchKey" type="checkbox">清除已设置的搜索密钥</label><label for="search-query">关注主题</label><input id="search-query" name="query" value="${esc(c.query||CODEX.searchQuery)}"><label for="search-frequency">定期检索</label><select id="search-frequency" name="searchHours">${[[0,'手动检索'],[6,'每 6 小时'],[24,'每天'],[168,'每周']].map(([v,t])=>`<option value="${v}" ${Number(c.searchHours||0)===v?'selected':''}>${t}</option>`).join('')}</select><label class="check"><input name="autoAnalyze" type="checkbox" ${c.autoAnalyze?'checked':''}>自动分析新检索材料与条文的关联</label><p class="note-source">每次最多保存 5 个新来源。取不到全文时标为“搜索摘要”。只有本机服务运行、密钥有效时，定期检索才会执行。</p><button type="button" class="btn" data-action="search-now" ${!service.connected||service.busy?'disabled':''}>立即检索（使用已保存设置）</button></section><div class="settings-submit"><button type="submit" class="btn primary" ${!service.connected?'disabled':''}>保存设置</button><span>密钥只保存在本次运行的服务中</span></div></form>`;
 }
 function renderSettings(){
   const status=service.status,c=status?.config||{},activity=status?.activity||{};
-  return `${pageHead('导出同步','导出自己的笔记，或把完整备份放进网盘客户端的同步目录。')}<section class="export-shortcuts">${studyExportButton()}<button class="btn" data-action="shelf-prefs">书库备份</button><button class="btn" data-action="export-md">${icon('note')}完整笔记索引（Markdown）</button><button class="btn" data-action="export-json">${icon('download')}导出数据（JSON）</button><button class="btn" data-action="import-json">${icon('upload')}导入与合并（JSON）</button>${!service.connected?`<button class="btn" data-action="export-json-files">${icon('download')}导出数据（含附件）</button>`:''}<input type="file" id="import-file" hidden></section>${connectionNotice()}${service.error?`<p class="service-error" role="alert">${esc(service.error)}</p>`:''}${service.busy?`<p class="service-progress" role="status">正在${esc(service.busy)}…</p>`:''}${service.connected?`<form id="settings-form" class="settings-grid sync-only"><section class="settings-card backup-settings"><h3>备份到网盘同步目录</h3><p>每次生成一个 ZIP，包含笔记、条旨、记忆卡片、候选笔记和全部附件。</p><label for="backup-directory">Dropbox、百度网盘等客户端的本地同步目录</label><div class="directory-input"><input id="backup-directory" name="backupDirectory" value="${esc(c.backupDirectory||'')}" placeholder="填写网盘客户端同步的文件夹绝对路径"><button type="button" class="btn" data-action="default-backup">使用默认目录</button></div><label for="backup-frequency">备份频率</label><select id="backup-frequency" name="backupMinutes">${[[0,'手动备份'],[1,'每分钟'],[5,'每 5 分钟'],[30,'每 30 分钟'],[60,'每小时'],[1440,'每天']].map(([v,t])=>`<option value="${v}" ${Number(c.backupMinutes||0)===v?'selected':''}>${t}</option>`).join('')}</select><div class="backup-status"><span class="pill">${status?.backupConfigured?'本地目录已设置':'未设置同步目录'}</span><p>${activity.backupAt?`上次写入：${esc(new Date(activity.backupAt).toLocaleString('zh-CN'))} · ${esc(activity.lastBackup)}`:'尚未生成目录备份。'}</p><p>软件只写入本地目录，是否已上传云端，请在网盘客户端确认。多台设备之间通过备份合并记录，暂不支持同时编辑。</p>${activity.error?`<p class="service-error">${esc(activity.error)}</p>`:''}</div><div class="row wrap"><button class="btn" type="button" data-action="backup-now" ${!service.connected||service.busy?'disabled':''}>立即备份</button><button class="btn" type="button" data-action="backup-list" ${!service.connected?'disabled':''}>从目录备份恢复</button></div><p class="note-source">本机服务停止时，定期备份暂停，重新启动后恢复。旧备份不会自动删除。</p></section><div class="settings-submit"><button type="submit" class="btn primary" ${!service.connected?'disabled':''}>保存同步设置</button></div></form>`:''}`;
+  return `${pageHead('导出同步','导出自己的笔记，或把完整备份放进网盘客户端的同步目录。')}<section class="export-shortcuts">${studyExportButton()}<button class="btn" data-action="shelf-prefs">书库备份</button><button class="btn" data-action="export-md">${icon('note')}完整笔记索引（Markdown）</button><button class="btn" data-action="export-json">${icon('download')}导出数据（JSON）</button><button class="btn" data-action="import-json">${icon('upload')}导入与合并（JSON）</button>${!usesServiceFiles()?`<button class="btn" data-action="export-json-files">${icon('download')}导出数据（含附件）</button>`:''}<input type="file" id="import-file" hidden></section>${connectionNotice()}${service.error?`<p class="service-error" role="alert">${esc(service.error)}</p>`:''}${service.busy?`<p class="service-progress" role="status">正在${esc(service.busy)}…</p>`:''}${service.connected?`<form id="settings-form" class="settings-grid sync-only"><section class="settings-card backup-settings"><h3>备份到网盘同步目录</h3><p>每次生成一个 ZIP，包含笔记、条旨、记忆卡片、候选笔记和全部附件。</p><label for="backup-directory">Dropbox、百度网盘等客户端的本地同步目录</label><div class="directory-input"><input id="backup-directory" name="backupDirectory" value="${esc(c.backupDirectory||'')}" placeholder="填写网盘客户端同步的文件夹绝对路径"><button type="button" class="btn" data-action="default-backup">使用默认目录</button></div><label for="backup-frequency">备份频率</label><select id="backup-frequency" name="backupMinutes">${[[0,'手动备份'],[1,'每分钟'],[5,'每 5 分钟'],[30,'每 30 分钟'],[60,'每小时'],[1440,'每天']].map(([v,t])=>`<option value="${v}" ${Number(c.backupMinutes||0)===v?'selected':''}>${t}</option>`).join('')}</select><div class="backup-status"><span class="pill">${status?.backupConfigured?'本地目录已设置':'未设置同步目录'}</span><p>${activity.backupAt?`上次写入：${esc(new Date(activity.backupAt).toLocaleString('zh-CN'))} · ${esc(activity.lastBackup)}`:'尚未生成目录备份。'}</p><p>软件只写入本地目录，是否已上传云端，请在网盘客户端确认。多台设备之间通过备份合并记录，暂不支持同时编辑。</p>${activity.error?`<p class="service-error">${esc(activity.error)}</p>`:''}</div><div class="row wrap"><button class="btn" type="button" data-action="backup-now" ${!service.connected||service.busy?'disabled':''}>立即备份</button><button class="btn" type="button" data-action="backup-list" ${!service.connected?'disabled':''}>从目录备份恢复</button></div><p class="note-source">本机服务停止时，定期备份暂停，重新启动后恢复。旧备份不会自动删除。</p></section><div class="settings-submit"><button type="submit" class="btn primary" ${!service.connected?'disabled':''}>保存同步设置</button></div></form>`:''}`;
 }
 
 const originalUpdates=renderUpdates;
@@ -128,7 +163,7 @@ const formerMaterials=renderMaterials;
 renderMaterials=function(a){const html=formerMaterials(a);return html+`<div class="material-local"><button class="btn small" data-action="nav" data-view="updates">上传本地材料</button>${state.materials.filter(m=>m.unitId===a.id).map(m=>`<div class="material-file-actions">${m.attachmentId?`<button class="text-btn" data-action="file-download" data-id="${m.attachmentId}">${esc(m.attachmentName)} ↗</button>`:''}${m.sourceText?`<button class="text-btn" data-action="material-analyze" data-id="${m.id}">请AI助手分析这份摘记</button>`:''}</div>`).join('')}</div>`;};
 const formerShowMaterial=showMaterial;
 showMaterial=function(...args){formerShowMaterial(...args);const p=modal.querySelector('[data-material-hint]');if(p)p.textContent='也可以在“关联阅读 → 新知导入”上传文件，请AI助手把有出处的材料整理为候选笔记。';};
-function showData(){showModal('导出与备份',`${studyExportButton()}<p class="backup-intro">${service.connected?'JSON 文件保存笔记、关联、使用说明、记忆卡片和阅读设置，不含附件原文件。需要连同附件一起备份，请用“导出同步”中的目录备份。':'“导出数据（JSON）”保存笔记、关联、使用说明、记忆卡片和阅读设置。上传过附件的，请选“导出数据（含附件）”，换设备时附件一起带过去。'}</p>${unreadableBackup!==null?'<button class="btn" data-action="export-unreadable">导出未能读取的原始记录</button>':''}<div class="backup-options"><button class="btn" data-action="export-json">${icon('download')}导出数据（JSON）</button><button class="btn" data-action="import-json">${icon('upload')}导入并合并（JSON）</button><button class="btn" data-action="export-md">${icon('note')}完整笔记索引（Markdown）</button>${service.connected?'<button class="btn primary" data-action="open-settings">目录备份与恢复</button>':`<button class="btn" data-action="export-json-files">${icon('download')}导出数据（含附件）</button>`}</div><input type="file" id="import-file" aria-label="选择 JSON 备份文件" hidden><p class="note-source">请选择本软件导出的 JSON 备份。为兼容手机文件管理器，选择窗口显示所有文件；其他格式不能作为备份导入。导入时，有差异的记录都会保留，不会互相覆盖。字句定位和复习进度保留原来的文本年份。</p>`);}
+function showData(){showModal('导出与备份',`${studyExportButton()}<p class="backup-intro">${usesServiceFiles()?'JSON 文件保存笔记、关联、使用说明、记忆卡片和阅读设置，不含附件原文件。需要连同附件一起备份，请用“导出同步”中的目录备份。':'“导出数据（JSON）”保存笔记、关联、使用说明、记忆卡片和阅读设置。上传过附件的，请选“导出数据（含附件）”，换设备时附件一起带过去。'}</p>${unreadableBackup!==null?'<button class="btn" data-action="export-unreadable">导出未能读取的原始记录</button>':''}<div class="backup-options"><button class="btn" data-action="export-json">${icon('download')}导出数据（JSON）</button><button class="btn" data-action="import-json">${icon('upload')}导入并合并（JSON）</button><button class="btn" data-action="export-md">${icon('note')}完整笔记索引（Markdown）</button>${usesServiceFiles()?'<button class="btn primary" data-action="open-settings">目录备份与恢复</button>':`<button class="btn" data-action="export-json-files">${icon('download')}导出数据（含附件）</button>`}</div><input type="file" id="import-file" aria-label="选择 JSON 备份文件" hidden><p class="note-source">请选择本软件导出的 JSON 备份。为兼容手机文件管理器，选择窗口显示所有文件；其他格式不能作为备份导入。导入时，有差异的记录都会保留，不会互相覆盖。字句定位和复习进度保留原来的文本年份。</p>`);}
 function showBackups(){showModal('从目录备份恢复',`<p class="note-source">列出当前目录中最近的 50 份备份。恢复时与现有笔记合并：两边都有而内容不同的同一则笔记，采用较新的一版，较早的一版留在修改记录里；备份之后删除的记录不会恢复；附件按校验值核对。</p>${service.backups.map(b=>`<article class="backup-row"><div><strong>${esc(b.name)}</strong><small>${(b.size/1024).toFixed(1)} KB · ${new Date(b.modifiedAt*1000).toLocaleString('zh-CN')}</small></div><button class="btn small" data-action="restore-backup" data-name="${esc(b.name)}">合并恢复</button></article>`).join('')||'<p class="empty">目录中尚无此应用生成的 ZIP 备份。</p>'}`);}
 
 const oldAppendMarkdown=appendWorkspaceMarkdown;
@@ -171,7 +206,7 @@ document.addEventListener('click',async event=>{
     if(action==='file-link'){closeModal();showFileLink(id);}
     if(action==='file-analyze'){closeModal();showAnalyzeFile(id);}
     if(action==='material-analyze'){const m=state.materials.find(m=>m.id===id);showScopedAnalysis({id:m.attachmentId,name:m.title,text:m.sourceText,url:m.url},{kind:'articles',year:m.year,unitIds:[m.unitId]});}
-    if(action==='file-download'&&!service.connected){const r=await localFiles.get(id);download(r.name,new Blob([r.data]),'application/octet-stream');}
+    if(action==='file-download'&&!usesServiceFiles()){const r=await localFiles.get(id);download(r.name,new Blob([r.data]),'application/octet-stream');}
     else if(action==='file-download'){const file=service.files.find(x=>x.id===id);const response=await fetch('/api/file/'+id,{headers:{'X-Fadian-Token':service.token}});if(!response.ok)throw Error('附件未在本机找到，请先从完整 ZIP 恢复。');download(file?.name||'原附件',await response.blob(),'application/octet-stream');}
     if(action==='file-delete'){
       const file=service.files.find(x=>x.id===id);if(!file)throw Error('附件不存在。');
@@ -182,6 +217,7 @@ document.addEventListener('click',async event=>{
       closeModal();
       await withServiceTask('删除附件',async()=>{
         const removed=service.connected?await api('file-delete',{id}):await localFiles.remove(id);
+        if(nativeAI&&service.connected)await localFiles.remove(id);
         for(const m of state.materials)if(m.attachmentId===id){delete m.attachmentId;m.attachmentName=`${m.attachmentName||removed.name}（原文件已删除）`;}
         for(const r of state.materialRelations)if(r.attachmentId===id){delete r.attachmentId;r.updatedAt=now();}
         if(ui.uploadedFile===id)ui.uploadedFile=null;
@@ -237,23 +273,32 @@ function reconcileWithService(local,remote,hasLocal){
   return result;
 }
 async function initializeLocalService(){
-  if(!['http:','https:'].includes(location.protocol)||serviceFreeEdition())return;
+  if(!nativeAI&&(!['http:','https:'].includes(location.protocol)||serviceFreeEdition()))return;
   try{
-    const session=await api('session');service.token=session.token;service.connected=true;
+    const session=await api('session',nativeAI&&CODEX.personal?{codex:CODEX,history:DATA.history}:undefined);
+    if(nativeAI&&(session.bookId!==CODEX.id||unreadableBackup))throw Error('请先检查书库原始记录。');
+    service.token=session.token;service.connected=true;
     const remote=await api('snapshot');service.revision=remote.revision;
-    if(remote.state&&!unreadableBackup){state=reconcileWithService(state,remote,!!initialSaved);browserPersist();}
-    await refreshService();render();
-    if(!unreadableBackup&&(service.content===undefined||M.contentOf(state)!==service.content)){service.pending=true;await saveToService();}
+    if(nativeAI&&initialSaved){service.content=remote.state?M.contentOf(M.migrate(remote.state)):undefined;}
+    else if(remote.state&&!unreadableBackup){state=reconcileWithService(state,remote,!!initialSaved);browserPersist();}
+    await refreshService();
+    if(!unreadableBackup&&(service.content===undefined||M.contentOf(state)!==service.content)){service.pending=true;const ok=await saveToService();if(nativeAI&&!ok)throw Error(service.error);}
+    if(nativeAI)await api('ready',{});
+    render();
   }catch(error){service.connected=false;service.error=error.message;if(['settings','updates','ai','terms'].includes(ui.view))render();}
 }
 restoreLastView();
 if(!storageAvailable)setTimeout(()=>toast(storageIssue),500);
+if(nativeAI)window.addEventListener('fadian-service-stopped',()=>{
+  service.connected=false;service.status=null;service.error='内置服务已停止。请退出并重新打开法典笔记。';
+  if(['settings','updates','ai','terms'].includes(ui.view)&&!modal.open)render();
+});
 const serviceStarted=initializeLocalService();
 setInterval(async()=>{
   if(!service.connected||service.busy||document.hidden)return;
   try{
     const before=JSON.stringify([service.files.length,service.proposals]);await refreshService();
-    if(ui.view==='updates'&&!modal.open&&!document.activeElement?.matches('input,textarea,select')&&before!==JSON.stringify([service.files.length,service.proposals]))render();
+    if((ui.view==='updates'||nativeAI&&ui.view==='ai'&&!document.querySelector('.model-settings[open]'))&&!modal.open&&!document.activeElement?.matches('input,textarea,select')&&before!==JSON.stringify([service.files.length,service.proposals]))render();
   }catch(error){service.error=error.message;}
 },30000);
 

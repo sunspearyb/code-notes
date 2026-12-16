@@ -99,14 +99,30 @@ document.addEventListener('submit',async event=>{
   const form=event.target;if(!['relation-form','association-analyze-form','relation-proposal-form','relation-edit-form'].includes(form.id))return;event.preventDefault();const f=Object.fromEntries(new FormData(form));
   try{
     if(form.id==='relation-form'){const file={...(ui.relationSource||{}),name:f.title,url:f.url};const r=M.addMaterialRelation(state,file,{...f,scope:scopeFromForm(form)});finishRelation(r);}
-    if(form.id==='association-analyze-form'){const scope=scopeFromForm(form),file=ui.analysisSource,learning=readThinking(form);closeModal();await withServiceTask('分析材料关联',async()=>{const result=await api('analyze',{attachmentId:file.id,text:f.text,title:file.name,url:file.url,scope,learning});ui.view='updates';ui.materialTab='candidates';toast(result.proposals.length?'已生成候选关联，请核对。':'没有找到明确关联，可调整材料或范围。');});}
+    if(form.id==='association-analyze-form'){
+      const scope=scopeFromForm(form),file=ui.analysisSource,learning=readThinking(form);
+      closeModal();
+      await withServiceTask('分析材料关联',async()=>{
+        const result=await api('analyze',{attachmentId:file.id,text:f.text,title:file.name,url:file.url,scope,learning});
+        ui.view='updates';ui.materialTab='candidates';
+        if(result.added??result.proposals.length)toast('已生成候选关联，请核对。');
+        else if(result.proposals.length)toast('已有相同建议，本次沿用原记录。');
+        else toast('没有找到明确关联，可调整材料或范围。');
+      });
+    }
     if(form.id==='relation-proposal-form'){
+      const submit=form.querySelector('button[type="submit"]');
+      if(submit.disabled)return;
       const p=service.proposals.find(p=>p.id===form.dataset.id);if(!p)throw Error('候选记录不存在。');
-      let r=state.materialRelations.find(r=>r.ai?.proposalId===p.id);
-      if(!r&&!state.notes.some(n=>n.ai?.proposalId===p.id)){
-        r=M.acceptProposal(state,p,{...f,scope:scopeFromForm(form),verified:f.verified==='on'});persist();
-      }
-      await api('resolve',{id:p.id,status:'accepted',reviewed:true});await refreshService();if(r)finishRelation(r);else{closeModal();render();toast('这则候选已收入。');}
+      submit.disabled=true;
+      try{
+        let r=state.materialRelations.find(r=>r.ai?.proposalId===p.id);
+        if(!r&&!state.notes.some(n=>n.ai?.proposalId===p.id))r=M.acceptProposal(state,p,{...f,scope:scopeFromForm(form),verified:f.verified==='on'});
+        persist();
+        // The candidate can disappear from the queue only after its note or link is on disk.
+        if(!await saveToService())throw Error('本机笔记保存未完成，建议仍在待审列表。'+(service.error?' '+service.error:''));
+        await api('resolve',{id:p.id,status:'accepted',reviewed:true});await refreshService();if(r)finishRelation(r);else{closeModal();render();toast('这则候选已收入。');}
+      }finally{submit.disabled=false;}
     }
     if(form.id==='relation-edit-form'){M.editMaterialRelation(state,form.dataset.id,f);persist();closeModal();render();toast('关联笔记已保存。');}
   }catch(error){toast(error.message);}

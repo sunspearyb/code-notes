@@ -102,26 +102,74 @@ function cnValue(text){
   for(const ch of text){if(ch in digits)digit=digits[ch];else if(ch==='十'){total+=(digit||1)*10;digit=0;}else if(ch==='百'){total+=digit*100;digit=0;}else if(ch==='千'){total+=digit*1000;digit=0;}else return NaN;}
   return total+digit;
 }
-// Accepts “33”“第三十三条”“第三十七条第二款”“序言7”“序言第七自然段”. Article numbers follow the selected year.
-function resolveReference(q,year=state.year){
-  // A law's name in front (个人信息保护法第十条) limits the search to that law; otherwise numbers are read
-  // in the law of the article being read.
-  const pattern=names=>new RegExp('^《?(?:'+names.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).sort((a,b)=>b.length-a.length).join('|')+')》?');
-  q=q.replace(/\s/g,'');let law=M.lawOf(state.current),named=false;
-  for(const l of M.laws){const names=[l.name,l.short,...(l.aliases||[])].filter(Boolean);if(pattern(names).test(q)){law=l;named=true;q=q.replace(pattern(names),'');break;}}
-  q=q.replace(pattern(CODEX.citation.aliases),'');
-  const n='[\\d零一二三四五六七八九十百千两]+';
-  const p=q.match(new RegExp(`^序言(?:第)?(${n})(?:自然段|段)?$`));
-  if(p){const k=cnValue(p[1]);return M.get(`p${k}`)?`p${k}`:null;}
-  // 第一百二十条之一: an article added between two others keeps the number of the one before it.
-  const extra=q.match(new RegExp(`条之(${n})`));if(extra)q=q.replace(extra[0],'条');
-  const a=q.match(/^(?:第)?(\d{1,4})(?:条)?$/)||q.match(new RegExp(`^第(${n})条?(?:第${n}[款项])*$|^(${n})条(?:第${n}[款项])*$`));
-  if(!a)return null;
-  // Numbers are read in the chosen year: articles may have been renumbered by later amendments.
-  const number=cnValue(a[1]||a[2]),wanted=`第${cnNumber(number)}条`+(extra?'之'+cnNumber(cnValue(extra[1])):'');if(!number)return null;
-  const found=M.units.filter(u=>u.kind==='article'&&u.versions[year]?.exists&&(u.versions[year].label===wanted||CODEX.personal&&u.id==='a'+number+(extra?'x'+cnValue(extra[1]):'')));
-  // A law named in the query that has no such article in this year gives no result, not another law's article.
-  return (found.find(u=>M.lawOf(u.id)===law)||(named?null:found[0]))?.id||null;
+function normalizeSearchText(text){return String(text??'').normalize('NFKC').replace(/\s/g,'').toLowerCase();}
+const REF_NUMBER='[0-9零〇一二三四五六七八九十百千两]+';
+const PREAMBLE_REF=new RegExp(`^序言第?(${REF_NUMBER})(?:自然段|段)?$`);
+const ARTICLE_REF=new RegExp(`^(第)?(${REF_NUMBER})(条)?(?:[之-](${REF_NUMBER}))?((?:第${REF_NUMBER}[款项])*)$`);
+function referenceNumber(text){
+  const value=text.replace(/〇/g,'零').replace(/两/g,'二').replace(/^一十/,'十');
+  const number=cnValue(value);
+  return number>0&&number<=9999&&(/^\d+$/.test(value)||cnNumber(number)===value)?number:0;
+}
+function referencePrefix(query,names){
+  const prefixes=names.filter(Boolean).map(normalizeSearchText).flatMap(name=>[name,`《${name}》`]);
+  return prefixes.sort((a,b)=>b.length-a.length).find(name=>query.startsWith(name))||'';
+}
+function parseArticleReference(query){
+  let q=normalizeSearchText(query);
+  const bookPrefix=referencePrefix(q,[CODEX.name,CODEX.short,...(CODEX.citation?.aliases||[])]);
+  let law=null,lawPrefix='';
+  for(const candidate of M.laws){
+    const names=[candidate.name,candidate.short,...(candidate.aliases||[])];
+    const prefix=referencePrefix(q,names);
+    if(prefix.length>lawPrefix.length){law=candidate;lawPrefix=prefix;}
+  }
+  const prefix=lawPrefix.length>=bookPrefix.length?lawPrefix:bookPrefix;
+  if(bookPrefix.length>lawPrefix.length)law=null;
+  q=q.slice(prefix.length);
+  const preamble=q.match(PREAMBLE_REF);
+  if(preamble){
+    const number=referenceNumber(preamble[1]);
+    return number?{kind:'preamble',number,law,explicit:true}:null;
+  }
+  const article=q.match(ARTICLE_REF);
+  if(!article)return null;
+  const [,leading,main,trailing,suffix,clause]=article;
+  const number=referenceNumber(main),extra=suffix?referenceNumber(suffix):0;
+  if(!number||suffix&&!extra)return null;
+  return {kind:'article',number,extra,law,explicit:!!(prefix||leading||trailing||suffix||clause)};
+}
+function referencedUnits(ref,year){
+  const label=ref.kind==='article'?`第${cnNumber(ref.number)}条${ref.extra?'之'+cnNumber(ref.extra):''}`:'';
+  const personalId=ref.kind==='article'?`a${ref.number}${ref.extra?'x'+ref.extra:''}`:'';
+  return M.units.filter(u=>{
+    const v=u.versions[year];
+    if(u.kind!==ref.kind||!v?.exists||ref.law&&M.lawOf(u.id)!==ref.law)return false;
+    if(ref.kind==='preamble')return u.number===ref.number;
+    return v.label===label||CODEX.personal&&u.id===personalId;
+  });
+}
+// Direct navigation still prefers the current law. Search can show every matching law.
+function resolveReference(query,year=state.year){
+  const ref=parseArticleReference(query);
+  if(!ref)return null;
+  const found=referencedUnits(ref,year),law=M.lawOf(state.current);
+  return (found.find(u=>M.lawOf(u.id)===law)||found[0])?.id||null;
+}
+function searchArticles(query,scope=M.units,year=state.year){
+  const term=normalizeSearchText(query);
+  if(!term)return {reference:false,units:[]};
+  const ref=parseArticleReference(query),exact=ref?referencedUnits(ref,year):[];
+  if(ref?.explicit||exact.length){
+    const ids=new Set(exact.map(u=>u.id));
+    return {reference:true,units:scope.filter(u=>ids.has(u.id))};
+  }
+  const units=scope.filter(u=>{
+    const v=u.versions[year];
+    return v?.exists&&[unitName(u,year),M.subtitle(state,u.id),...v.paragraphs]
+      .some(text=>normalizeSearchText(text).includes(term));
+  });
+  return {reference:false,units};
 }
 // 款 are the paragraphs of an article; enumerated paragraphs are 项 of the preceding 款.
 const ITEM_MARK=/^（([一二三四五六七八九十百]+)）/;
@@ -164,7 +212,7 @@ function readingNav(){
 function navActive(view){return ui.view===view||view==='terms'&&ui.view==='updates';}
 function navButton([view,name]){const on=navActive(view);return `<button data-action="nav" data-view="${view}" class="${on?'active':''}" ${on?'aria-current="page"':''}>${icon(name)}<span>${titleOf(view)}</span></button>`;}
 function brandmark(){return DATA.icon?`<img class="brandmark icon" src="${DATA.icon}" alt="" aria-hidden="true">`:'<span class="brandmark" aria-hidden="true">法</span>';}
-function saveStateText(){return storageAvailable?'已保存在此浏览器':'保存失败 · 请导出备份';}
+function saveStateText(){return storageAvailable?(nativeAI?'已保存在这台 Mac':'已保存在此浏览器'):'保存失败 · 请导出备份';}
 // ---------- Where the reader was: each page keeps its place when one switches between pages ----------
 // Places are kept on this device only (KEY-positions), never in the notes or their backups. In 体系阅读
 // the place is the article at the top of the screen, so it survives notes being added above it.
@@ -389,12 +437,12 @@ function renderUpdates(){
 }
 // The search box finds articles (by number or words), and everything the reader wrote: notes, materials,
 // material notes, terms and parts. Results are grouped by kind.
-function renderSearch(){
-  const q=ui.search.trim(),ref=resolveReference(q),lower=q.toLowerCase(),has=(...xs)=>xs.some(t=>String(t||'').toLowerCase().includes(lower));
+function renderSearch({reference,units}=searchArticles(ui.search)){
+  const q=ui.search.trim(),lower=q.toLowerCase(),term=normalizeSearchText(q);
+  const matches=t=>normalizeSearchText(t).includes(term),has=(...xs)=>xs.some(matches);
   const mark=(text,at)=>{const start=Math.max(0,at-40),piece=text.slice(start,start+180);return (start?'…':'')+(at<0?esc(piece):esc(piece).split(esc(q)).join(`<mark>${esc(q)}</mark>`));};
-  const excerpt=(...texts)=>{const text=texts.map(t=>String(t||'')).find(t=>t.toLowerCase().includes(lower));return text?mark(text,text.toLowerCase().indexOf(lower)):mark(String(texts.find(Boolean)||''),-1);};
-  const units=q?M.units.filter(u=>ref?u.id===ref&&ver(u).exists:ver(u).exists&&has(u.label,ver(u).label,M.subtitle(state,u.id),...ver(u).paragraphs)):[];
-  const groups=ref||!q?[]:[
+  const excerpt=(...texts)=>{const text=texts.map(t=>String(t||'')).find(matches);return text?mark(text,text.toLowerCase().indexOf(lower)):mark(String(texts.find(Boolean)||''),-1);};
+  const groups=reference||!q?[]:[
     ['笔记',state.notes.filter(n=>has(n.text,n.question,n.quote)).map(n=>[`data-action="goto-note" data-id="${n.id}"`,`${label(M.get(n.unitId),n.year)} · ${n.year} 年`,excerpt(n.question,n.text,n.quote)])],
     ['章节与部分笔记',state.materialRelations.filter(r=>r.studyNote&&has(r.question,r.text,scopeTitle(r.scope))).map(r=>[`data-action="study-view" data-id="${r.id}"`,scopeTitle(r.scope),excerpt(r.question,r.text)])],
     ['材料',[...state.materials.filter(m=>has(m.title,m.reason,m.sourceText,m.question)).map(m=>[`data-action="goto-materials" data-unit="${m.unitId}" data-year="${m.year}"`,`${m.title} · ${label(M.get(m.unitId),m.year)}`,excerpt(m.reason,m.question,m.sourceText,m.title)]),
@@ -403,7 +451,7 @@ function renderSearch(){
     ['部分',state.groups.filter(g=>has(g.name,g.description)).map(g=>[`data-action="open-group" data-id="${g.id}"`,g.name,excerpt(g.description,g.name)])],
   ].filter(([,list])=>list.length);
   const count=units.length+groups.reduce((n,[,list])=>n+list.length,0);
-  const unitExcerpt=u=>ref?mark(ver(u).paragraphs[0]||'',-1):excerpt(...ver(u).paragraphs,M.subtitle(state,u.id),ver(u).label);
+  const unitExcerpt=u=>reference?mark(ver(u).paragraphs[0]||'',-1):excerpt(...ver(u).paragraphs,M.subtitle(state,u.id),ver(u).label);
   const section=(title,cards)=>`<section class="search-group"><h3 class="search-group-title">${title}<span class="pill">${cards.length}</span></h3><div class="search-results">${cards.join('')}</div></section>`;
   const unitCards=units.map(u=>`<button class="result-card" data-action="goto" data-unit="${u.id}"><h3>${esc(label(u))}</h3><p>${unitExcerpt(u)}</p></button>`);
   const body=(units.length?section('条文',unitCards):'')+groups.map(([title,list])=>section(title,list.map(([action,head,text])=>`<button class="result-card own" ${action}><h3>${esc(head)}</h3><p>${text}</p></button>`))).join('');
@@ -422,19 +470,18 @@ function showModal(title, content) {
 function androidBack(){if(modal.open){closeModal();return true;}if(ui.view==='outline'&&ui.outlineSelect){ui.outlineSelect=false;ui.outlineMode=ui.previousMode||'text';ui.structureSelection=[];render();return true;}if(ui.view!=='outline'){ui.view='outline';render();return true;}return false;}
 function closeModal() { modal.close(); if(modalReturnFocus?.isConnected) modalReturnFocus.focus(); }
 // Table of contents: the top level (章; 编 in larger codes) as tabs, deeper levels as folding headings.
-// Typing in the box searches every article of the year, by number, label or 条旨.
+// Typing in the box searches every article of the selected year.
 function tocUnitButton(u){return `<button class="${u.id===state.current?'active ':''}${u.kind==='article'&&ver(u).label?.includes('条之')?'inserted ':''}${isRepealed(u)?'repealed ':''}${state.notes.some(n=>n.unitId===u.id)?'has-note':''}" data-action="toc-go" data-unit="${u.id}">${esc(label(u))}</button>`;}
 function tocBranch(node){
   const nested=new Set(node.children.flatMap(c=>c.unitIds)),own=node.unitIds.filter(id=>!nested.has(id)).map(M.get);
   return `${own.length?`<div class="toc-grid">${own.map(tocUnitButton).join('')}</div>`:''}${node.children.map(c=>`<details class="toc-branch depth-${c.depth}" ${c.unitIds.includes(state.current)||node.children.length<=12?'open':''}><summary>${esc(c.title)}<small>${c.unitIds.length} 条</small></summary>${tocBranch(c)}</details>`).join('')}`;
 }
 function tocMatches(q){
-  q=q.trim();if(!q)return [];const ref=resolveReference(q);
-  return M.units.filter(u=>ver(u).exists&&(ref?u.id===ref:(label(u)+M.subtitle(state,u.id)).includes(q))).slice(0,200);
+  return searchArticles(q).units.slice(0,200);
 }
 function showToc(){
   const roots=M.tree(state.year).roots,top=roots.find(n=>n.id===ui.tocChapter)||chapter(current())||roots[0];
-  showModal('目录',`<div class="row between toc-head"><span class="small muted">${state.year} 年文本${roots.some(n=>n.level==='preamble')?' · 序言按自然段排列':''}</span><select id="toc-year" aria-label="目录年份">${yearOptions()}</select></div><input type="search" class="toc-filter toc-search" data-toc-search placeholder="条号或条旨，如 三十七、人身自由" aria-label="在目录中查找"><div data-toc-browse><div class="chapter-nav">${roots.map(c=>`<button class="${c.id===top.id?'active':''}" data-action="toc-chapter" data-chapter="${c.id}">${esc(c.name)}</button>`).join('')}</div><div class="toc-tree">${tocBranch(top)}</div></div><div class="toc-grid" data-toc-results hidden></div><p class="note-source">圆点表示已有笔记。</p>`);
+  showModal('目录',`<div class="row between toc-head"><span class="small muted">${state.year} 年文本${roots.some(n=>n.level==='preamble')?' · 序言按自然段排列':''}</span><select id="toc-year" aria-label="目录年份">${yearOptions()}</select></div><input type="search" class="toc-filter toc-search" data-toc-search placeholder="条号或词句，如 37、人身自由" aria-label="在目录中查找"><div data-toc-browse><div class="chapter-nav">${roots.map(c=>`<button class="${c.id===top.id?'active':''}" data-action="toc-chapter" data-chapter="${c.id}">${esc(c.name)}</button>`).join('')}</div><div class="toc-tree">${tocBranch(top)}</div></div><div class="toc-grid" data-toc-results hidden></div><p class="note-source">圆点表示已有笔记。</p>`);
 }
 
 function showAmendment(year,number,name){const a=DATA.history.amendments.find(a=>a.year===year&&(number?a.number===number:a.label===name));if(!a)return;showModal(`${year} 年${CODEX.amendment}${a.label}`,`${paraList([a.text],'law-text')}<p class="note-source">出处：${a.sourceRefs.map(r=>`${esc(r.file)} 第 ${r.page} 页`).join('；')}</p>${amendmentEnglish(year,a.number)}`);}
@@ -524,9 +571,11 @@ async function copyText(text,message){
 // App shells save files and copy text natively: Android (维护工具/制作安卓测试版.py) exposes window.FadianAndroid,
 // the Windows app (维护工具/windows-app) exposes window.FadianShell. saveText may return a message or a Promise of one.
 const SHELL=window.FadianShell||window.FadianAndroid||null;
+const nativeAI=typeof SHELL?.nativeService==='function';
+function usesServiceFiles(){return service.connected&&!nativeAI;}
 // Editions that never reach the local service: '安卓版', 'Windows 版' or '网页版'; '' for the PC&Mac 通用版 page.
 // The Mac app (维护工具/mac-app) also exposes FadianShell, but runs the local service: FadianShell.localService.
-function serviceFreeEdition(){return OfflineShelf?'单文件离线版':CODEX.personal?'自建法典（本机）':window.FadianAndroid?'安卓版':window.FadianShell&&!window.FadianShell.localService?(window.FadianShell.edition||'Windows 版'):document.querySelector('meta[name="fadian-web-routes"]')?'网页版':location.protocol==='file:'||/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)?'':'网页版';}
+function serviceFreeEdition(){if(nativeAI)return '';return OfflineShelf?'单文件离线版':CODEX.personal?'自建法典（本机）':window.FadianAndroid?'安卓版':window.FadianShell&&!window.FadianShell.localService?(window.FadianShell.edition||'Windows 版'):document.querySelector('meta[name="fadian-web-routes"]')?'网页版':location.protocol==='file:'||/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)?'':'网页版';}
 // A save dialog or browser download request is not proof that a file reached disk.
 async function download(name,content,type,backupKeys=[],snapshot=Date.now()){
   let message='',result='requested';
@@ -663,7 +712,7 @@ document.addEventListener('change',async event=>{
       if(!confirm(mergeSummary(CODEX.short,result,files?.length||0,state,data)+'\n确定合并到当前法典吗？'))return;
       const previous=state;state=result.state;persist();
       if(!storageAvailable){state=previous;throw Error('本机空间不足或原记录无法覆盖，已停止导入。');}
-      let restored=0;if(Array.isArray(files)&&files.length){if(service.connected)toast('这份备份中的附件需在网页版或应用版中恢复；电脑完整版请用目录备份。');else{restored=await localFiles.importAll(files);await loadLocalFiles();}}
+      let restored=0;if(Array.isArray(files)&&files.length){if(usesServiceFiles())toast('这份备份中的附件需在网页版或应用版中恢复；电脑完整版请用目录备份。');else{restored=await localFiles.importAll(files);await loadLocalFiles();}}
       closeModal();render();toast(`${adopted?`已把${adopted}的笔记并入${CODEX.short}。`:''}${state.parked.length?`有 ${state.parked.length} 条记录所在的条文不在这部法典中，已暂存（见“导出同步”）。`:''}已合并：新增 ${result.added} 条，更新 ${result.updated} 条${result.conflicts?`；有 ${result.conflicts} 条两边都改过，已采用较新的一版，较早的一版在修改记录中或已另行保留`:''}${restored?`；恢复附件 ${restored} 份`:''}。`);
     }
   }catch(error){toast(`未完成：${error.message}`);}

@@ -77,6 +77,7 @@ const localFiles=(()=>{
         .replace(new RegExp('^([*]{2}|__)('+marker+')\\1','gm'),'$2')
         .replace(new RegExp('^([*]{2}|__)('+marker+'[^\\r\\n]*?)\\1[ \\t]*\\r?$','gm'),'$2');
     },
+    async ids(){return tx('readonly',s=>req(s.index('book').getAllKeys(KEY)));},
     async list(){return (await tx('readonly',s=>req(s.index('book').getAll(KEY)))).map(meta).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));},
     async get(id){const r=await tx('readonly',s=>req(s.get(id)));if(!r||r.book!==KEY)throw Error('附件不在这台设备上。可能是在其他设备上传的：请在那台设备导出“含附件”的备份，再在这里导入。');return r;},
     async add(file){
@@ -96,20 +97,32 @@ const localFiles=(()=>{
       const all=await tx('readonly',s=>req(s.index('book').getAll(book)));
       return all.map(r=>{const bytes=new Uint8Array(r.data);let bin='';for(let i=0;i<bytes.length;i+=32768)bin+=String.fromCharCode(...bytes.subarray(i,i+32768));return {...meta(r),content:btoa(bin)};});
     },
-    // Restores files a backup carries; ones already here (same id or same content) are skipped.
+    // Notes reference attachment ids. Two devices can give the same bytes different ids.
     async importAll(list,book=KEY){
       if(!Array.isArray(list))return 0;
-      const have=await tx('readonly',s=>req(s.index('book').getAll(book)));let added=0;
+      let added=0;
       for(const f of list){
-        if(!f||!/^[a-f0-9]{32}$/.test(f.id)||typeof f.content!=='string'||have.some(r=>r.id===f.id||r.sha256===f.sha256))continue;
+        if(!f||!/^[a-f0-9]{32}$/.test(f.id)||typeof f.content!=='string')continue;
         const bin=atob(f.content),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
         if(bytes.length>LOCAL_FILE_MAX)continue;
-        await tx('readwrite',s=>req(s.add({id:f.id,book,name:String(f.name||'附件').slice(-180),size:bytes.length,sha256:f.sha256||'',text:String(f.text||'').slice(0,160000),extraction:String(f.extraction||''),url:String(f.url||''),sourceKind:'upload',createdAt:f.createdAt||now(),data:bytes.buffer})));
-        added++;
+        const record={id:f.id,book,name:String(f.name||'附件').slice(-180),size:bytes.length,sha256:f.sha256||'',
+          text:String(f.text||'').slice(0,160000),extraction:String(f.extraction||''),url:String(f.url||''),
+          sourceKind:'upload',createdAt:f.createdAt||now(),data:bytes.buffer};
+        const inserted=await tx('readwrite',store=>new Promise((resolve,reject)=>{
+          const lookup=store.get(record.id);
+          lookup.onerror=()=>reject(lookup.error);
+          lookup.onsuccess=()=>{
+            const existing=lookup.result;
+            if(existing?.book===book){resolve(false);return;}
+            if(existing){reject(Error('这一附件编号已用于另一部法典，未覆盖现有文件。'));return;}
+            req(store.add(record)).then(()=>resolve(true),reject);
+          };
+        }));
+        if(inserted)added++;
       }
       return added;
     },
   };
 })();
 // The library shown when the local service is not running.
-async function loadLocalFiles(){if(service.connected)return;try{service.files=await localFiles.list();}catch(error){service.files=[];service.error=error.message;}}
+async function loadLocalFiles(){if(nativeAI&&service.connected){await refreshService();return;}if(service.connected)return;try{service.files=await localFiles.list();}catch(error){service.files=[];service.error=error.message;}}

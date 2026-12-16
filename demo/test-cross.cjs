@@ -16,7 +16,7 @@ states['cyber-law'].materialRelations=[relation('中华人民共和国宪法','�
 states['criminal-law'].notes=Array.from({length:24},(_,i)=>({unitId:'xs246',text:'笔记 '+i,question:'问题 '+i}));
 states.constitution.notes=[{unitId:'a33',text:'当前法典笔记',question:''}];
 const source=read('src/statutes.js'),app=read('src/app.js');
-const browserCode=app.slice(app.indexOf('function cnValue('),app.indexOf('// Accepts “33”'))+'\n'+source.slice(source.indexOf('function codeHref('),source.indexOf('function crossButton('));
+const browserCode=app.slice(app.indexOf('function cnValue('),app.indexOf('function normalizeSearchText('))+'\n'+source.slice(source.indexOf('function codeHref('),source.indexOf('function crossButton('));
 function browser(name,options={}){
   const DATA=books[name],calls=new Map(),storage=new Map(own.codes.map(c=>[books[c.name].edition.storageKey,JSON.stringify(states[c.name])]));
   const context=vm.createContext({OfflineShelf:null,DATA,CODEX:DATA.codex,state:states[name],URL,service:{connected:false},

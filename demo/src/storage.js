@@ -168,7 +168,7 @@ persist=function(){persistBeforeFolder();if(folder.status==='on'&&!folder.applyi
 
 // ---------- Another computer may have saved through the same cloud-drive folder ----------
 async function checkServiceFiles(){
-  if(!service.connected||unreadableBackup)return;
+  if(nativeAI||!service.connected||unreadableBackup)return;
   try{
     const remote=await api('snapshot');let changed=false;
     if(remote.state&&remote.savedAt!==localStorage.getItem(KEY+'-saved-at')){state=reconcileWithService(state,remote,true);service.revision=remote.revision;browserPersist();changed=true;}
@@ -185,7 +185,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(f
 // ---------- Devices that do not sync: remind the reader to export ----------
 function hasOwnWork(){return state.notes.some(n=>!n.example&&!n.imported)||state.materialRelations.length>0||state.terms.length>0||state.bookmarks.length>0||state.groups.length>0||state.marks?.length>0||Object.keys(state.memoryCards).length>0||Object.keys(state.drafts).length>0||!!readScopeDraftCount();}
 function backupDue(){
-  if(service.connected||folder.status==='on'||!hasOwnWork())return false;
+  if(usesServiceFiles()||folder.status==='on'||!hasOwnWork())return false;
   if(Date.now()<Number(localStorage.getItem(KEY+'-remind-after')||0))return false;
   const last=lastExport();
   try{if(Object.values(scopeDrafts()).some(d=>Number(d.time)>last))return true;}catch{return true;}
@@ -202,6 +202,7 @@ renderOutline=function(){return backupNotice()+outlineBeforeStorage();};
 // ---------- 导出同步: say plainly where this device keeps the notes ----------
 function storagePanel(){
   const exported=lastExport()?`上次导出：${mdDate(lastExport())}`:'还没有导出过备份。';
+  if(nativeAI)return `<section class="storage-panel"><h3>这台 Mac 的书库</h3><p>笔记和附件保存在原生应用的书库中。本机服务在“资源库/Application Support/FadianNotes/native”保存各部法典的副本、设置和待审建议。可用“书库备份”导出所有法典及附件，或用目录备份保存当前法典和待审建议。</p><p class="note-source">${exported}</p></section>`;
   if(service.connected)return `<section class="storage-panel"><h3>这台电脑的笔记保存在哪里</h3><p>保存在本文件夹的 <code>${esc(DATA.edition.dataDirectory)}</code> 中${DATA.edition.exportFolder?`，并在文件夹中写出便于阅读和迁移的 <code>${FOLDER_DATA}</code> 和 <code>${FOLDER_MD}</code>`:''}（浏览器里另有一份）。把整个法典笔记文件夹放进 Dropbox、百度网盘或阿里云盘的同步文件夹，另一台电脑打开同一个文件夹，就能接着写。</p><ul><li>不要在两台电脑上同时打开；在一台上写完，等网盘同步好，再到另一台打开。</li><li>两台电脑都改过时，同一则笔记采用较新的一版，较早的一版留在它的修改记录里；一台上删除的，另一台也随之删除。网盘生成的冲突副本会自动合并。</li></ul><p class="note-source">${exported}</p></section>`;
   if(folderSupported()){
     const state_=folder.status,name=esc(folder.handle?.name||'');

@@ -20,6 +20,50 @@ async function checkPage(page){
   assert.match(run("outlineTools(null)"),/desk-outline-year/);
   assert.match(run("outlineTools(null)"),/阅读模式/);
   assert.equal(new Set(data.codes.map(c=>c.storageKey)).size,data.codes.length);
+  const articleIds=(query,scope,selectedYear)=>Array.from(run('searchArticles')(query,scope,selectedYear).units,u=>u.id);
+  if(M.codex.id==='cn-cyber-law'){
+    const previous=book.current;
+    book.current='cs1';
+    const scope=M.scopeUnits('node:personal-information',year);
+    for(const query of ['13','１３','第13条','第十三条','十三']){
+      assert.deepEqual(articleIds(query,scope),['pi13']);
+      assert.deepEqual(articleIds(query),['cs13','ds13','pi13']);
+      assert.deepEqual(Array.from(run('tocMatches')(query),u=>u.id),['cs13','ds13','pi13']);
+    }
+    assert.deepEqual(articleIds('《中华人民共和国个人信息保护法》第１３条'),['pi13']);
+    assert.deepEqual(articleIds('个保法13',M.scopeUnits('node:data-security',year)),[]);
+    assert.deepEqual(articleIds('个保法13',undefined,2016),[]);
+    ui.search='13';
+    const results=run('renderSearch()');
+    for(const law of ['网络安全法','数据安全法','个人信息保护法'])assert(results.includes(law+'第十三条'));
+    assert.equal(run('resolveReference("13")'),'cs13');
+    ui.search='';book.current=previous;
+  }
+  if(M.codex.id==='cn-civil-code'){
+    for(const query of ['1260','１２６０','第一千二百六十条'])assert.deepEqual(articleIds(query),['a1260']);
+  }
+  if(M.codex.id==='user-criminal-law'){
+    for(const query of ['第120条之1','１２０之１','120-1','第一百二十条之一'])assert.deepEqual(articleIds(query),['xs120-1']);
+    const phrase='为谋取不正当利益';
+    assert(articleIds(phrase).length>0);
+    assert.deepEqual(Array.from(run('tocMatches')(phrase),u=>u.id),articleIds(phrase));
+    assert.equal(M.subtitle(book,'xs1'),'立法目的与依据');
+    assert.equal(run('officialGist("xs1")'),'');
+  }
+  if(M.codex.id==='cn-constitution'){
+    assert.deepEqual(articleIds('第１２３条',undefined,1982),['a128']);
+    assert.deepEqual(articleIds('序言７'),['p7']);
+    const temporary=M.addNote(book,{unitId:'a33',year,text:'同规则测试 ＡＢＣ １２３'});
+    ui.search='abc123';
+    assert(run('renderSearch()').includes(`data-action="goto-note" data-id="${temporary.id}"`));
+    book.notes.splice(book.notes.indexOf(temporary),1);ui.search='';
+    ui.outlineSelect=true;ui.outlineScope='node:rights';
+    const selection=run('renderOutline()');
+    assert(selection.includes('aria-label="选择第三十五条全文"'));
+    assert(selection.includes('aria-label="选择第三十五条正文第一段"'));
+    assert(selection.includes('aria-label="选择第三十三条第一款"'));
+    ui.outlineSelect=false;ui.outlineScope='all';
+  }
   for(const v of ['reading','format','learning','editions','shelf','privacy','feedback','about','display']){
     ui.prefsTopic=v;assert.match(run('settingsDesk()'),/topic-body/);
   }

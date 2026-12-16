@@ -6,7 +6,7 @@ function shelfPanel(){
     <div class="book-actions"><button class="btn primary" data-action="add-personal">添加法典</button><button class="btn" data-action="code-menu">切换法典</button></div>
     ${mine.map(c=>`<div class="book-actions"><button class="text-btn" data-action="switch-code" data-id="${c.id}">${esc(c.short)} · ${c.year} 年</button><button class="text-btn danger" data-action="hide-code" data-id="${c.id}">移出书库</button></div>`).join('')}
     <p>自建法典只保存在本机。收到新版本时请另建法典，避免错配旧笔记。</p></section>
-    <section class="settings-card prefs-card"><h3>书库备份</h3><p>备份此存储区能访问的法典记录、自建原文、草稿和附件，含私密笔记。不同浏览器、设备、文件地址和端口可能各自存储。${service.connected?'电脑服务附件和其他端口的法典请另做目录备份。':''}</p>
+    <section class="settings-card prefs-card"><h3>书库备份</h3><p>备份此存储区能访问的法典记录、自建原文、草稿和附件，含私密笔记。不同浏览器、设备、文件地址和端口可能各自存储。${usesServiceFiles()?'电脑服务附件和其他端口的法典请另做目录备份。':''}</p>
     <div class="book-actions"><button class="btn primary" data-action="shelf-export">备份整个书库</button><button class="btn" data-action="shelf-import">导入备份</button><input type="file" id="import-file" hidden accept=".json,application/json"></div></section>`;
 }
 function addPersonal(){
@@ -70,7 +70,7 @@ async function backupShelf(){
   for(const code of DATA.codes){
     const key=code.storageKey,raw=localStorage.getItem(key);
     const scopeDraftsHere=scopeDrafts(key);
-    const files=typeof indexedDB==='undefined'||service.connected&&code.id===CODEX.id?[]:await localFiles.exportAll(key);
+    const files=typeof indexedDB==='undefined'||usesServiceFiles()&&code.id===CODEX.id?[]:await localFiles.exportAll(key);
     if(!raw&&code.id!==CODEX.id&&!code.personal&&!Object.keys(scopeDraftsHere).length&&!files.length)continue;
     const personalRecord=records.find(r=>r.id===code.id);
     const data=code.id===CODEX.id?state:raw?JSON.parse(raw):null;
@@ -79,7 +79,7 @@ async function backupShelf(){
   const text=JSON.stringify({format:'fadian-shelf/1',exportedAt:now(),books});
   if(new Blob([text]).size>200*1024*1024)throw Error('书库超过 200 MB，请分部导出并另存附件。');
   const summary=books.map(b=>DATA.codes.find(c=>c.id===b.id).short+'　笔记 '+((b.state?.notes?.length||0)+(b.state?.materialRelations||[]).filter(r=>r.destination==='note').length)+'，附件 '+b.attachmentFiles.length).join('\n');
-  if(confirm('保存以下 '+books.length+' 部法典在此处的记录？备份含私密内容，请妥善保管。\n'+summary+(service.connected?'\n本机服务的附件请用目录备份。':''))){
+  if(confirm('保存以下 '+books.length+' 部法典在此处的记录？备份含私密内容，请妥善保管。\n'+summary+(usesServiceFiles()?'\n本机服务的附件请用目录备份。':''))){
     const keys=books.map(b=>DATA.codes.find(c=>c.id===b.id).storageKey);
     await download('法典笔记-书库-'+now().slice(0,10)+'.json',text,'application/json;charset=utf-8',keys,snapshot);
   }
@@ -112,7 +112,7 @@ async function inspectLibrary(input){
       if(!code||code.personal)throw Error('有无法识别的法典，请核对版本。');
       try{book=await crossBook(code);}catch{skip.push(code.short);continue;}
     }
-    if(service.connected&&id!==CODEX.id&&!r){skip.push(code.short);continue;}
+    if(usesServiceFiles()&&id!==CODEX.id&&!r){skip.push(code.short);continue;}
     const model=id===CODEX.id?M:createLearningModel(book),key=book.edition.storageKey,raw=read(key);
     const current=id===CODEX.id?state:raw?model.migrate(JSON.parse(raw)):model.fresh();
     const incoming={...(item.state||model.fresh())};delete incoming.personalRecord;delete incoming.attachmentFiles;delete incoming.scopeDrafts;
@@ -122,7 +122,7 @@ async function inspectLibrary(input){
     else result.state.drafts={...incoming.drafts,...current.drafts};
     model.validate(result.state);
     checkAttachments(files);
-    if(files.length&&(service.connected||typeof indexedDB==='undefined'))throw Error('请在支持附件的应用版或网页版恢复这份备份。');
+    if(files.length&&(usesServiceFiles()||typeof indexedDB==='undefined'))throw Error('请在支持附件的应用版或网页版恢复这份备份。');
     after.set(key,JSON.stringify(result.state));
     const dk=key+'-chapter-drafts',saved=JSON.parse(read(dk)||'{}'),drafts=item.scopeDrafts||{};
     if(typeof drafts!=='object'||Array.isArray(drafts))throw Error('章节草稿格式有误。');
