@@ -59,6 +59,7 @@ const localFiles=(()=>{
     const ext=name.split('.').pop().toLowerCase();
     if(['txt','md','csv'].includes(ext)){const [text,how]=decodeText(bytes);return [text.slice(0,160000),how];}
     if(ext==='docx'){try{const text=await docxText(bytes);return text?[text.slice(0,160000),'已提取正文；表格和脚注请核对原文件']:['','DOCX 中没有文字，请自己补充摘记'];}catch(e){return ['',`未能提取文字（${e.message}），请自己补充摘记`];}}
+    if(ext==='pdf'&&androidAI)return mobileAssistant.extractPDF(bytes);
     if(ext==='pdf')return ['','已保存原文件。这一版本不能提取 PDF 的文字：需要引用时，请打开原文件复制段落，粘贴到摘记中'];
     if(ext==='doc')return ['','已保存原文件。旧版 DOC 不能提取文字，请在 Word 中另存为 DOCX 再上传，或自己补充摘记'];
     return ['','图片已保存，不能识别其中的文字，请自己补充摘记'];

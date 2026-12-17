@@ -42,7 +42,8 @@ MANIFEST = '''<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="@PACKAGE@"
     android:versionCode="@VERSION_CODE@" android:versionName="@VERSION_NAME@">
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
-  <application android:label="@LABEL@" android:icon="@mipmap/icon" android:allowBackup="false"
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <application android:networkSecurityConfig="@xml/network_security_config" android:label="@LABEL@" android:icon="@mipmap/icon" android:allowBackup="false"
       android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
     <activity android:name=".MainActivity" android:exported="true"
         android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
@@ -95,6 +96,7 @@ public class MainActivity extends Activity {
     runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
   }
   WebView web;
+  MobileBridge mobile;
   ValueCallback<Uri[]> pending;
 
   @Override protected void onCreate(Bundle saved) {
@@ -112,13 +114,22 @@ public class MainActivity extends Activity {
     s.setAllowContentAccess(true);
     s.setTextZoom(100);
     web.addJavascriptInterface(new Bridge(), "FadianAndroid");
+    mobile = new MobileBridge(this, web);
+    web.addJavascriptInterface(mobile, "FadianMobile");
     web.setWebViewClient(new WebViewClient() {
+      @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
+        mobile.navigating();
+      }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
         Uri u = r.getUrl();
         if (!local(u)) return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", null, null);
         // index.html is the default code; the other codes' pages (法典笔记-civil-code.html …) sit beside it.
         String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
         String name = path.substring(1);
+        if (name.equals("pdf.min.mjs") || name.equals("pdf.worker.min.mjs")) {
+          try { return new WebResourceResponse("application/javascript", "utf-8", getAssets().open(name)); }
+          catch(Exception ignored) {}
+        }
         if (!name.endsWith(".html") || name.contains("/")) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null);
         try { return new WebResourceResponse("text/html", "utf-8", getAssets().open(name)); }
         catch (Exception e) { return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null); }
@@ -154,6 +165,8 @@ public class MainActivity extends Activity {
     if (saved != null) web.restoreState(saved);
     else web.loadUrl("https://" + HOST + "/index.html");
   }
+
+  @Override protected void onDestroy() { if (mobile != null) mobile.destroy(); super.onDestroy(); }
 
   @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
@@ -259,7 +272,13 @@ public class MainActivity extends Activity {
     }
     @JavascriptInterface public void copyText(String text) {
       ClipboardManager c = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-      c.setPrimaryClip(ClipData.newPlainText("法典笔记", text));
+      ClipData clip = ClipData.newPlainText("法典笔记", text);
+      if (text.contains("Bearer ")) {
+        android.os.PersistableBundle extras = new android.os.PersistableBundle();
+        extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+        clip.getDescription().setExtras(extras);
+      }
+      c.setPrimaryClip(clip);
     }
   }
 }
@@ -364,6 +383,51 @@ def javac_bootclasspath(bt, android_jar):
     return os.pathsep.join((str(stubs), str(android_jar)))
 
 
+def android_assets(work, pages, source, package):
+    import hashlib
+    import json
+    from pathlib import Path
+    android = Path(__file__).resolve().parent/'android'
+    scripts = Path(__file__).resolve().parent/'windows-app/mac-service'
+    # Reuse the desktop tool definitions, without launching the desktop service.
+    path = list(sys.path)
+    try:
+        sys.path[:0] = [str(PROJECT/'demo'), str(scripts)]
+        import native_mcp
+        assert len(native_mcp.TOOLS) == 11
+        schemas = json.dumps(native_mcp.TOOLS, ensure_ascii=False).replace('<',r'\u003c')
+    finally:
+        sys.path[:] = path
+    main = source.with_name('MobileBridge.java')
+    main.write_text((android/'MobileBridge.java').read_text(encoding='utf-8').replace('@PACKAGE@',package), encoding='utf-8')
+    assets = work/'assets'
+    # Bundle a pinned copy of the offline PDF.js parser; never load a remote script.
+    pdf = Path(os.environ.get('FADIAN_ANDROID_PDFJS', PROJECT/'node_modules/pdfjs-dist'))
+    expected = {'legacy/build/pdf.min.mjs': '0d29c4871eff0b72f3896825f2673ddf7dfbccf815a7095a5d14f5aa68fab0e5', 'legacy/build/pdf.worker.min.mjs': '7fc442c268d107d656755252cf38c422a88e825b7f0caaac6a5f58364dff4179', 'LICENSE': '0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594'}
+    for name, sha in expected.items():
+        f = pdf/name
+        if not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != sha:
+            raise ValueError('请将 FADIAN_ANDROID_PDFJS 指向 pdfjs-dist 5.6.205 包目录。')
+        shutil.copyfile(f, assets/('PDFJS-LICENSE.txt' if name=='LICENSE' else f.name))
+    style = (android/'assistant.css').read_text(encoding='utf-8')
+    code = (android/'assistant.js').read_text(encoding='utf-8').replace('/*MOBILE_TOOLS*/[]',schemas)
+    assert '</script' not in code.lower() and '/*MOBILE_TOOLS*/' not in code
+    marker = 'openFromAddress();\nif(!ui.renderedKey)render();'
+    for f in pages:
+        doc = Path(f).read_text(encoding='utf-8')
+        if doc.count(marker)!=1 or 'const androidAI=' not in doc:
+            raise ValueError('请先用当前源码重新生成五部法典页面。')
+        doc = doc.replace('</head>', '<style>'+style+'</style></head>',1).replace(marker,code+'\n\n'+marker)
+        (assets/Path(f).name).write_text(doc,encoding='utf-8')
+    shutil.copyfile(assets/Path(pages[0]).name, assets/'index.html')
+    (work/'res/xml').mkdir(exist_ok=True)
+    (work/'res/xml/network_security_config.xml').write_text(
+        '<network-security-config><base-config cleartextTrafficPermitted="false"/>'
+        '<domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain><domain>localhost</domain>'
+        '</domain-config></network-security-config>', encoding='utf-8')
+    return main
+
+
 def build(page, target, *, package, label, keystore, alias, password, icons=None, version_name=None, tools=None):
     """Build and sign one APK. icons is a folder holding android-foreground.png, android-background.png
     and android-legacy.png (维护工具/应用图标); without it the plain vector icon is used."""
@@ -402,9 +466,7 @@ def build(page, target, *, package, label, keystore, alias, password, icons=None
         (work / 'assets').mkdir()
         # page is one page, or a list of every code's page (the first is the default): one app for all codes.
         pages = page if isinstance(page, (list, tuple)) else [page]
-        shutil.copy(pages[0], work / 'assets/index.html')
-        for extra in pages:
-            shutil.copy(extra, work / 'assets' / Path(extra).name)
+        bridge = android_assets(work, pages, source, package)
 
         print('编译资源与代码')
         run(bt / 'aapt2', 'compile', '--dir', work / 'res', '-o', work / 'res.zip')
@@ -412,7 +474,7 @@ def build(page, target, *, package, label, keystore, alias, password, icons=None
             '-A', work / 'assets', work / 'res.zip', '--min-sdk-version', '24', '--target-sdk-version', '34')
         (work / 'classes').mkdir()
         run(jdk / 'bin/javac', '-encoding', 'UTF-8', '-source', '8', '-target', '8', '-nowarn', '-Xlint:-options',
-            '-bootclasspath', javac_bootclasspath(bt, android_jar), '-d', work / 'classes', source, env=env)
+            '-bootclasspath', javac_bootclasspath(bt, android_jar), '-d', work / 'classes', source, bridge, env=env)
         classes = [str(p) for p in (work / 'classes').rglob('*.class')]
         run(bt / 'd8', '--release', '--min-api', '24', '--lib', android_jar, '--output', work, *classes, env=env)
         append_dex(work / 'base.apk', work / 'classes.dex')
@@ -426,8 +488,8 @@ def build(page, target, *, package, label, keystore, alias, password, icons=None
                 '-keysize', '2048', '-validity', '10000', '-storepass', password, '-keypass', password,
                 '-dname', 'CN=Fadian Self Test' if alias == 'selftest' else 'CN=Fadian Notes', env=env)
         target.parent.mkdir(parents=True, exist_ok=True)
-        run(bt / 'apksigner', 'sign', '--ks', keystore, '--ks-pass', 'env:FADIAN_SIGN_PASS', '--ks-key-alias', alias,
-            '--out', target, work / 'aligned.apk', env={**env, 'FADIAN_SIGN_PASS': password})
+        run(bt / 'apksigner', 'sign', '--ks', keystore, '--ks-pass', ('file:' + str(password) if isinstance(password, Path) else 'env:FADIAN_SIGN_PASS'), '--ks-key-alias', alias,
+            '--out', target, work / 'aligned.apk', env=env if isinstance(password, Path) else {**env, 'FADIAN_SIGN_PASS': password})
         run(bt / 'apksigner', 'verify', target, env=env)
         idsig = target.with_name(target.name + '.idsig')
         if idsig.exists():

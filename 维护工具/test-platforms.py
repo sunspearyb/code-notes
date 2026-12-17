@@ -55,7 +55,10 @@ class PlatformTests(unittest.TestCase):
 
     def test_android_local_only_and_explicit_file_and_share_actions(self):
         manifest = ET.fromstring(editions.android.MANIFEST)
-        self.assertFalse(manifest.findall('uses-permission'))
+        self.assertEqual([e.get('{http://schemas.android.com/apk/res/android}name') for e in manifest.findall('uses-permission')],
+                         ['android.permission.INTERNET'])
+        self.assertEqual(manifest.find('application').get('{http://schemas.android.com/apk/res/android}usesCleartextTraffic'), 'false')
+        self.assertIn('mobile.navigating()', editions.android.JAVA)
         self.assertEqual(manifest.find('application').get('{http://schemas.android.com/apk/res/android}allowBackup'), 'false')
         src = editions.android.JAVA
         for item in ('@JavascriptInterface public void shareText', 'Intent.ACTION_SEND', 'Intent.EXTRA_TEXT', 'Intent.ACTION_SENDTO', 'mailto:codesnote@163.com',

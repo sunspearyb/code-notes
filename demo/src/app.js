@@ -5,6 +5,7 @@ const M=createLearningModel(DATA);
 const KEY=DATA.edition.storageKey,LEGACY_KEY=DATA.edition.legacyStorageKey;
 // The code being read (names, citation, structure, special features) comes from its data pack, codes/<name>/codex.json.
 const CODEX=DATA.codex;
+const androidAI=!!window.FadianAndroid&&typeof window.FadianMobile?.start==='function';
 // The first and the latest text of the code (for the constitution, 1982 and 2018).
 const FIRST=M.years[0],LATEST=M.years.at(-1);
 const root=document.getElementById('app'),modal=document.getElementById('modal');
@@ -203,7 +204,7 @@ function readUnit(id,year=state.year,rail,anchors=[]){
   if(rail)ui.rail=rail;persist();render();
   if(anchors[0]?.block!==null&&anchors.length)document.querySelector(`[data-law-block="${anchors[0].block}"]`)?.scrollIntoView({block:'nearest'});
 }
-const NAV_GROUPS=[['研读',[['outline','layers'],['reader','book'],['terms','link'],['notes','note']]],['工具',[...(!OfflineShelf&&!window.FadianAndroid&&!window.FadianApple&&!CODEX.personal?[['ai','spark']]:[]),['settings','download']]]];
+const NAV_GROUPS=[['研读',[['outline','layers'],['reader','book'],['terms','link'],['notes','note']]],['工具',[...(!OfflineShelf&&(!window.FadianAndroid||androidAI)&&!window.FadianApple&&(!CODEX.personal||androidAI)?[['ai','spark']]:[]),['settings','download']]]];
 function readingNav(){
   const [[_,main],[title,extras]]=NAV_GROUPS;
   if(!deviceSettings.beginner)return [['研读',main],[title,[['practice','clock'],...extras]]];
@@ -262,7 +263,7 @@ function restoreLastView(){
   const u=positions.__ui;if(!u||typeof u!=='object')return;
   if(['outline','reader','notes','terms','updates','practice','guide','settings','ai','prefs'].includes(u.view))ui.view=u.view;
   if(ui.view==='practice')ui.view='reader';
-  if(ui.view==='ai'&&(window.FadianAndroid||window.FadianApple||CODEX.personal))ui.view='outline';
+  if(ui.view==='ai'&&((window.FadianAndroid&&!androidAI)||window.FadianApple||(CODEX.personal&&!androidAI)))ui.view='outline';
   for(const k of ['rail','outlineMode','outlineSide','notesTab','relationTab','materialTab'])if(typeof u[k]==='string')ui[k]=u[k];
   if(typeof u.outlineScope==='string'&&(u.outlineScope==='all'||u.outlineScope.startsWith('group:')?u.outlineScope==='all'||state.groups.some(g=>'group:'+g.id===u.outlineScope):M.node(u.outlineScope.split(':')[1],state.year)))ui.outlineScope=u.outlineScope;
 }

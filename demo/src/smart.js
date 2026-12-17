@@ -21,6 +21,7 @@ function assistantPrompt(task){
 }
 const analyzeWithModel=showScopedAnalysis;
 showScopedAnalysis=function(file,scope={kind:'constitution',year:LATEST,unitIds:[]}){
+  if(androidAI)return mobileAssistant.material(file,scope);
   ui.assistantSource={file,scope};
   showModal('选择AI助手方式',`<form id="assistant-source-form"><p>${esc(file.name)}</p>${scopePicker('assistant-source',scope)}<p>使用已有的本地AI助手，可以把这份材料和所选范围带入任务，无需另填模型密钥。也可以使用已设置的模型接口。</p><div class="modal-actions"><button class="btn primary" type="submit" name="route" value="agent">交给本地AI助手</button><button class="btn" type="submit" name="route" value="model">使用模型接口</button></div></form>`);
 };

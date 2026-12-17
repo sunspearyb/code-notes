@@ -39,7 +39,7 @@
 - **导出笔记** 可将若干章、节、法条或自定部分与相应笔记合并为 Word、PDF 或 Markdown。勾选的条文跨列表保留并去重。只勾选章内部分条文时不附整章笔记。隐藏笔记默认不进入选编。
 - **导出同步**：导出 JSON 和 Markdown。单部 JSON 和书库备份都包含章节与自定部分草稿，同一位置已有草稿时保留本机内容。电脑完整版可通过网盘文件夹同步。同一则笔记冲突时保留较晚版本，较早版本进入修改记录；删除记录也参与合并。
 - **记忆卡片** 在“设置 → 记忆与复习”选择每日条数。按法典和年份分别练习，先复习到期条文，再学习新条文。也可以并排对照易混条文。
-- **AI 助手**　Windows 与 Mac 原生版 1.2.1、PC&Mac 通用版均支持本地 MCP。每部法典分别授权，默认使用保险箱。助手提交的建议须经本人审阅才能收入。详见[接入说明](demo/本地助手接入.md)。
+- **AI 助手**　安卓、Windows 与 Mac 原生版 1.2.1、PC&Mac 通用版均支持本地 MCP。每部法典分别授权，默认使用保险箱。助手提交的建议须经本人审阅才能收入。详见[接入说明](demo/本地助手接入.md)。
 - **跨法典关联**：在法条精读「关联」栏点「建立关联」，选择法典，再按条号或条旨查找条文，可点选字句或概念。应用版、网页版和电脑完整版均支持；新版网页要先完成离线缓存。单文件离线版已内置跨法典数据。分别打开旧式多文件版时，浏览器可能限制读取其他页面。关联阅读中的旧入口已移除，原有记录仍保留。
 - **刑法修正标记**：点击条文标题下的“修三 2001”等标记查看对应修正案。带“法定”的条旨附罪名依据；其他条旨是拟定的阅读提示。
 
@@ -49,18 +49,18 @@
 
 [查看更新说明](CHANGELOG.md) · [下载正式版](https://github.com/sunspearyb/code-notes/releases/latest)。在 Assets 中选择适合的文件。升级前请先在旧版逐部导出 JSON，有附件时选择含附件的备份。
 
-[Windows 与 Mac 原生版 1.2.1](https://github.com/sunspearyb/code-notes/releases/tag/v1.2.1) 均可直接接入本地 AI 助手。[安卓和单文件离线版 1.1.0](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0) 仍可下载。
+[安卓、Windows 与 Mac 原生版 1.2.1](https://github.com/sunspearyb/code-notes/releases/tag/v1.2.1) 均可直接接入本地 AI 助手。[单文件离线版 1.1.0](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0) 仍可下载。
 
 | 设备 | 推荐 | 文件 |
 |---|---|---|
 | 苹果电脑 | Mac 版，解压后将应用移入“应用程序” | `fadian-notes-mac-1.2.1.zip` |
 | Windows 电脑 | Windows 原生版 1.2.1，免安装包需完整解压 | [Windows 安装版](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-windows-setup-1.2.1.exe) · [免安装 ZIP](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-windows-portable-1.2.1.zip) |
-| 安卓手机 | Android 7 及以上，内含五部法典 | `fadian-notes-android-1.1.0.apk` |
+| 安卓手机 | Android 7 及以上，内含五部法典 | [安卓 APK 1.2.1](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-android-1.2.1.apk) · [SHA-256](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-android-1.2.1.apk.sha256) |
 | 苹果手机、iPad、鸿蒙 5 以上的华为手机 | 手机网页版 | 下方网址 |
 | 电脑，无需安装，首次即可断网 | 单文件离线版，解压后打开 HTML | `fadian-notes-offline-1.1.0.zip` |
 | 网盘文件夹同步 | PC&Mac 通用版 1.1.1，解压后运行启动文件 | [fadian-notes-source-1.2.1.zip](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip) |
 
-Mac 版、Windows 版是一个应用包含五部法典，点左上角法典名称旁的 ▾ 切换，各法典的笔记分开保存。以前单独安装过民法典版、网络法典版的，见安装说明第五节。安卓版沿用 1.0.0 的签名。先在旧应用中逐部导出 JSON 备份，再直接覆盖安装。卸载会删除本机笔记。
+安卓、Mac 和 Windows 原生版均内含五部法典，点左上角法典名称旁的 ▾ 切换，各法典的笔记分开保存。以前单独安装过民法典版、网络法典版的，见安装说明第五节。安卓版沿用 1.0.0 的签名。先在旧应用中逐部导出 JSON 备份，再直接覆盖安装。卸载会删除本机笔记。
 
 ### 从 1.1.0 升级后有哪些变化
 
@@ -70,9 +70,15 @@ Windows 与 Mac 原生版 1.2.1 包含两个中间版本的改动。1.1.1 和 1.
 |---|---|
 | 1.1.1 | 统一目录和顶栏的搜索规则，保留各自范围。修复附件恢复、刑法第一条条旨误标、分段选择、AI 建议重复、审阅保存和 MCP 查询范围问题。 |
 | 1.2.0 | Mac 原生版加入本机服务、11 个 MCP 工具、分书授权、模型接口、自动检索和建议审阅，补强隐藏笔记保护。 |
-| 1.2.1 | Windows 与 Mac 原生版内置运行环境，支持六款助手一键配置、通用配置、检测连接和查看在线助手。 |
+| 1.2.1 | Windows 与 Mac 原生版内置运行环境，支持六款助手一键配置、通用配置、检测连接和查看在线助手。安卓版同步修复四项问题，增加任务分享、模型接口、MCP 和审阅保存。 |
 
 [逐项更新及旧版注意事项](CHANGELOG.md) · [Windows 接入与核验](各终端安装说明.md)
+
+### 在安卓手机上使用 AI 助手
+
+先在旧版逐部导出含附件的 JSON，直接覆盖安装新版，保留旧应用。打开条文后点「更多 → AI助手」。预览后可通过系统分享给已有助手，再导入回复。也可填写模型接口直接分析。建议须经本人核对和保存。
+
+同一台手机上的 MCP 客户端须支持 Streamable HTTP 和 Bearer 授权。选「只读」或「协作」后点「开启本机 MCP」，复制地址和临时请求头。笔记读取需另行授权。详见[安卓安装与验证](各终端安装说明.md#三安卓手机)。
 
 ### 在 Windows 或 Mac 原生版 1.2.1 接入 AI 助手
 
@@ -170,7 +176,7 @@ TXT、Markdown、DOCX 可以直接提取文字。PDF 需要可选组件 pypdf：
 
 ## 本版说明
 
-Windows 和 Mac 原生版为 1.2.1。纯净源码包内的通用版显示 1.1.1。安卓和单文件离线安装包仍为 1.1.0。手机网页版首次打开需联网，请等页面完整缓存。版本记录见[更新说明](CHANGELOG.md)。
+安卓、Windows 和 Mac 原生版为 1.2.1。纯净源码包内的通用版显示 1.1.1。单文件离线安装包仍为 1.1.0。手机网页版首次打开需联网，请等页面完整缓存。版本记录见[更新说明](CHANGELOG.md)。
 
 刑法的 140 条拟定条旨尚未逐条审定；部分罪名依据仍为政府网站或法规库转载，36 处中间年份文本缺少独立文本对照。立法法有 5 条旧条文被自动判为删去或并入，跨年对应待人工复核。来源与核对记录见 `新法典/刑法及历次修正案/` 和 `新法典/立法法/`。页面不会自动核验法律的最新状态。
 
@@ -179,6 +185,12 @@ Windows 和 Mac 原生版为 1.2.1。纯净源码包内的通用版显示 1.1.1�
 Mac 版的 Codex 和 WorkBuddy 5.13.1 桌面端均已验证自动连接、读取条文、提交建议和审阅保存。其他四款助手已检查配置和 MCP 通信，尚未逐一用客户端实测。
 
 自建法典的侧栏如未显示「AI助手」，可从「关联阅读 → 新知导入 → 配置AI助手」进入。记忆卡片仍可能抽到附件和已删条文，跨法典切换后需自行查找目标条文。
+
+### 从源码构建安卓测试版
+
+使用[安卓 1.2.1 对应源码](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-android-source-1.2.1.zip)。GitHub 自动生成的标签源码保留首次发布时的内容。准备 `pdfjs-dist@5.6.205`，将 `FADIAN_ANDROID_PDFJS` 指向该包目录，或放在项目的 `node_modules/pdfjs-dist` 中。构建时会核验文件摘要。
+
+在 Mac 上依次运行 `python3 demo/build.py` 和 `python3 维护工具/制作安卓测试版.py`。自测包使用独立包名和签名，正式签名由发布者保管。检查五部法典时，可从完整 APK 解压 `assets`，安装 Playwright 和 Chromium 后运行 `node 维护工具/test-android.cjs assets`。覆盖安装和系统分享需另在设备上测试。
 
 ### 从源码构建 Windows 版
 

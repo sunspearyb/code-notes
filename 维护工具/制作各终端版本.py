@@ -239,7 +239,7 @@ def make_android(page, tag, pack):
     if not RELEASE_KEY.exists() or not RELEASE_PASS.exists():
         sys.exit(f'找不到安卓发布签名（{RELEASE_KEY.parent}）。请从备份中恢复 android-release.keystore 和 android-release.password，不要新建。')
     target = android.build(all_pages(page), DIST / f'{pack.file}-安卓版-{tag}.apk', package=pack.android, label='法典笔记',
-                           keystore=RELEASE_KEY, alias='fadian', password=RELEASE_PASS.read_text(encoding='utf-8').strip(),
+                           keystore=RELEASE_KEY, alias='fadian', password=RELEASE_PASS,
                            icons=ICONS, version_name=tag)
     checksum(target)
     return [target]

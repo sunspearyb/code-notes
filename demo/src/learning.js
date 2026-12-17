@@ -73,6 +73,7 @@ function editGuide(key){
 }
 
 async function api(path,body){
+  if(androidAI&&['resolve','analyze'].includes(path))return mobileAssistant.action(path,body);
   if(nativeAI){
     const reply=JSON.parse(await SHELL.nativeService(CODEX.id,path,service.token,body));
     if(reply.error)throw Object.assign(Error(reply.error),{status:reply.status,data:reply.data});

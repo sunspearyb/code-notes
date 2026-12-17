@@ -1,0 +1,12 @@
+.mobile-assistant{display:grid;gap:14px;margin-bottom:35px}
+.mobile-assistant section{border:1px solid var(--line,#ded7ca);background:var(--paper,#fffdf6);border-radius:14px;padding:16px}
+.mobile-assistant h3{margin:0 0 9px}
+.mobile-assistant p{line-height:1.65;margin:8px 0 13px;overflow-wrap:anywhere}
+.mobile-assistant fieldset{margin:10px 0;border:1px solid var(--line,#ded7ca);padding:10px;border-radius:10px;min-width:0}
+.mobile-access{display:flex;gap:9px;align-items:baseline;line-height:1.7;padding:7px 0;font-weight:400}
+.mobile-access input{flex:none;min-width:16px;width:16px;height:16px;accent-color:var(--accent,#903b36)}
+.mobile-assistant .btn,.modal-body [data-mobile]{min-height:40px;white-space:normal}
+#mobile-settings input:not([type=checkbox]),#mobile-settings select,#mobile-draft textarea,#mobile-response textarea,#mobile-prompt{display:block;width:100%;max-width:100%;margin:5px 0 14px}
+#mobile-settings summary{padding:12px 0}
+#mobile-client,#mobile-progress{font-size:.93em;color:var(--accent,#903b36)}
+#mobile-settings,#mobile-draft,#mobile-response{min-width:0;overflow-wrap:anywhere}

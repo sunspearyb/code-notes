@@ -23,7 +23,7 @@ All five collections share reading, note-taking, search and export features. Ame
 - **Feedback** in Settings opens your email app or lets you copy codesnote@163.com. You decide what to include and when to send.
 - **Export and sync** — select provisions or chapters for Word, PDF or Markdown reading copies with notes tied to the corresponding legal text. Keep JSON for restore and migration. The desktop folder edition can sync through a cloud folder. Conflicting edits to the same note keep the later version, with the earlier one in its history; deletions also take part in merging.
 - **Daily review** — choose a daily target in Settings. Each code and year has its own queue. Compare similar provisions side by side.
-- **Local assistant access** — Windows and Mac 1.2.1 and the desktop folder edition support local MCP. Each code starts in Vault mode. You decide whether to share notes and review suggestions before saving them.
+- **Local assistant access** — Android, Windows, Mac 1.2.1 and the desktop folder edition support local MCP. Each code starts in Vault mode. You decide whether to share notes and review suggestions before saving them.
 - **Links across codes** — in close reading, open “关联” → “建立关联”, choose a code, then find a provision by number or heading and optionally select words or concepts. Available in the native apps, web edition and desktop folder edition. For offline web use, download the other code’s page first. Browsers may block access when opening a single HTML file directly. The old tab in related reading has been removed; existing records remain available.
 - **Criminal Law amendments and offence names** — amendment labels open the relevant source item. Official offence-name headings carry a source marker; other headings are drafts.
 
@@ -44,22 +44,30 @@ The software is built on six principles, which matter as much as the methods of 
 
 [Release notes](CHANGELOG.md) · [Latest release](https://github.com/sunspearyb/code-notes/releases/latest) · [Installation guide in Chinese](各终端安装说明.md). Back up each code before upgrading. Include any attachments.
 
-Download [Windows and Mac 1.2.1](https://github.com/sunspearyb/code-notes/releases/tag/v1.2.1) for built-in local MCP support. [Release 1.1.0](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0) includes Android and offline HTML.
+Download [Android, Windows and Mac 1.2.1](https://github.com/sunspearyb/code-notes/releases/tag/v1.2.1) for built-in local MCP support. [Release 1.1.0](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0) includes offline HTML.
 
 | Device | Recommended | File |
 |---|---|---|
 | Mac | Unzip and move the app into Applications | `fadian-notes-mac-1.2.1.zip` |
 | Windows | Native app 1.2.1 (x64) | [Installer](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-windows-setup-1.2.1.exe) · [Portable ZIP](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-windows-portable-1.2.1.zip) |
-| Android | Android 7 or later, all five codes included | `fadian-notes-android-1.1.0.apk` |
+| Android | Android 7 or later, all five codes included | [Android APK 1.2.1](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-android-1.2.1.apk) · [SHA-256](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-android-1.2.1.apk.sha256) |
 | Offline desktop use | Unzip and open the HTML file | `fadian-notes-offline-1.1.0.zip` |
 | iPhone, iPad, HarmonyOS 5+ | Mobile web edition | links below |
 | Folder sync | Desktop folder edition 1.1.1 | [fadian-notes-source-1.2.1.zip](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip) |
 
 The Mac and Windows apps are one app for all five codes: switch with the ▾ beside the code's name at the top left. Each code keeps its own notes. The apps are not signed with paid certificates, so macOS and Windows ask once before the first launch.
 
+#### Android 1.2.1
+
+Back up each code with its attachments. Install the APK over the old app without uninstalling it. Check a note and open its original file. The update fixes article number matching, restoration of identical files with distinct IDs, the heading for Article 1 of the Criminal Law and screen reader labels for selection.
+
+Open **更多 → AI助手**. Preview the task, share it with an assistant and import its reply, or configure a Chat Completions endpoint. Review the excerpt and edit the suggestion before saving it. Model credentials last for the current book session.
+
+For MCP on the same device, select read-only or collaboration and start the local service. Use Streamable HTTP at `http://127.0.0.1:18765/mcp` with the temporary `Authorization` header shown in the app. Access to notes and materials requires separate consent. The token expires in 30 minutes or sooner if you stop access, switch codes or exit the app. See the [Android guide](各终端安装说明.md#三安卓手机).
+
 #### Changes since 1.1.0
 
-Windows and Mac users can upgrade directly to 1.2.1. Versions 1.1.1 and 1.2.0 were intermediate builds without separate GitHub releases.
+Android, Windows and Mac users can upgrade directly to 1.2.1. Versions 1.1.1 and 1.2.0 were intermediate builds without separate GitHub releases.
 
 - **1.1.1** aligned article-number matching while preserving the scope of each search. It fixed attachment recovery, an incorrect heading for Criminal Law Article 1, accessible labels for selecting paragraphs, duplicate AI suggestions, saving before marking a suggestion accepted, and year and scope filters in MCP queries.
 - **1.2.0** added a local service, 11 MCP tools, per-code permissions, hidden-note filtering, model and search integration, and suggestion review to the Mac app.
