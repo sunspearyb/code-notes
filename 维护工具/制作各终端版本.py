@@ -3,13 +3,13 @@
 
 Every edition embeds the same page, 分发/法典笔记-纯净版-TAG/demo/法典笔记.html, so make
 the pure edition first (维护工具/制作纯净版.py --tag TAG); in the public repository, where the
-folder is itself the pure edition, pass --page demo/法典笔记.html. The native Mac app uses a private pipe to its bundled service.
+folder is itself the pure edition, pass --page demo/法典笔记.html. The native Mac and Windows apps use a private pipe to its bundled service.
 PC&Mac 通用版 uses its local web service. All editions can move notes as JSON backups.
 
   PC&Mac   分发/法典笔记-PC&Mac通用版-TAG.zip  the pure edition, unpacking to a folder named 法典笔记
   网页版   分发/法典笔记-网页版-TAG/      offline web app (PWA) for GitHub Pages; iPhone, iPad, Android
   安卓版   分发/法典笔记-安卓版-TAG.apk   package cn.fadian.notes, installs beside the self-test APK
-  Windows  分发/法典笔记-Windows版-TAG-安装程序.exe and -免安装.exe (维护工具/windows-app)
+  Windows  分发/法典笔记-Windows版-TAG-安装程序.exe and -免安装.zip (维护工具/windows-app)
   Mac      分发/法典笔记-Mac版-TAG.dmg + fadian-notes-mac-TAG.zip     the same shell built for macOS (Apple chips and Intel)
 
 The 网页版 is made per data pack (--codex), one site folder each. The 安卓版, Windows 版 and Mac 版 are one
@@ -46,7 +46,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 DIST = PROJECT / '分发'
 ICONS = PROJECT / '维护工具' / '应用图标'
 WINDOWS_APP = PROJECT / '维护工具' / 'windows-app'
-CACHE = Path.home() / 'Library' / 'Caches' / 'fadian-windows'
+CACHE = Path(os.environ.get('FADIAN_WINDOWS_CACHE', Path.home() / 'Library' / 'Caches' / 'fadian-windows'))
 RELEASE_KEY = Path.home() / '.fadian' / 'android-release.keystore'
 RELEASE_PASS = Path.home() / '.fadian' / 'android-release.password'
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -246,8 +246,9 @@ def make_android(page, tag, pack):
 
 
 def make_windows(page, tag, pack):
-    _, build_version = native_versions(tag)
-    version = build_version + '.0'
+    from windows_runtime import bundle_windows_runtime, removal_list
+    display, build_version = native_versions(tag)
+    version = (display if re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', display) else build_version) + '.0'
     pages = CACHE / 'pages'
     shutil.rmtree(pages, ignore_errors=True)
     pages.mkdir(parents=True)
@@ -258,17 +259,35 @@ def make_windows(page, tag, pack):
            # Keep the builder's home folder (user name) out of the panic messages compiled into the exe.
            'RUSTFLAGS': f'-C target-feature=+crt-static --remap-path-prefix={Path.home()}=~',
            'PATH': f'{Path.home()}/.cargo/bin:/opt/homebrew/opt/llvm/bin:' + os.environ['PATH']}
-    android.run('cargo', 'xwin', 'build', '--release', '--target', 'x86_64-pc-windows-msvc', cwd=WINDOWS_APP, env=env)
+    android.run('cargo', 'xwin', 'build', '--locked', '--release', '--target', 'x86_64-pc-windows-msvc', cwd=WINDOWS_APP, env=env)
     exe = CACHE / 'target' / 'x86_64-pc-windows-msvc' / 'release' / 'fadian-notes.exe'
-    portable = DIST / f'{pack.file}-Windows版-{tag}-免安装.exe'
+    portable = DIST / f'{pack.file}-Windows版-{tag}-免安装.zip'
     setup = DIST / f'{pack.file}-Windows版-{tag}-安装程序.exe'
-    shutil.copy(exe, portable)
+    DIST.mkdir(parents=True, exist_ok=True)
+    if str(Path.home()).encode() in exe.read_bytes():
+        sys.exit('Windows 程序中含有本机路径，停止制作。')
+    stage = Path(tempfile.mkdtemp(prefix='windows-stage-', dir=CACHE))
+    folder = stage / pack.exe
+    folder.mkdir()
+    shutil.copyfile(exe, folder / (pack.exe+'.exe'))
+    bundle_native_files(page, folder/'FadianAI/demo', 'FADIAN_WINDOWS_PDF_DEPS')
+    bundle_windows_runtime(folder/'FadianAI/runtime')
+    removal_list(folder/'FadianAI', stage/'cleanup.nsh')
+    (folder/'使用说明.txt').write_text(
+        '完整解压后，双击“'+pack.exe+'.exe”。请将 FadianAI 文件夹和主程序放在一起。\r\n'
+        '升级前先逐部导出含附件的 JSON 备份，再退出法典笔记和已接入的助手。\r\n'
+        '打开法典后，点“AI助手 → 接入 AI 助手”。接入已有助手无需填写模型密钥。\r\n'
+        '配置后请重启助手并确认授权。核对 fadian-windows 和 11 个工具。先选只读，提交建议时再选协作。\r\n'
+        '移动或删除免安装版前，请在“接入 AI 助手”中解除接入。\r\n', encoding='utf-8-sig')
+    with zipfile.ZipFile(portable, 'x', zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(folder.rglob('*')):
+            if f.is_file():
+                z.write(f, f.relative_to(stage).as_posix())
     # makensis reads the UTF-8 script only under a UTF-8 locale (LC_ALL above).
-    android.run('makensis', '-INPUTCHARSET', 'UTF8', '-V2', f'-DEXE={exe}', f'-DOUTFILE={setup}',
+    android.run('makensis', '-INPUTCHARSET', 'UTF8', '-V2', f'-DEXE={exe}', f'-DOUTFILE={setup}', f'-DAIDIR={folder}/FadianAI', f'-DCLEANUP={stage}/cleanup.nsh',
                 f'-DVERSION={version}', f'-DTAG={tag}', f'-DAPPNAME={pack.exe}', f'-DAPPID={pack.windows}',
                 'installer.nsi', cwd=WINDOWS_APP, env=env)
-    if str(Path.home()).encode() in portable.read_bytes():
-        sys.exit('Windows 程序中含有本机路径，停止制作。')
+    shutil.rmtree(stage)
     for path in (portable, setup):
         checksum(path)
     return [setup, portable]
@@ -296,17 +315,22 @@ img{{position:absolute;left:100px;top:100px;width:824px;height:824px;border-radi
 
 def bundle_mac_service(page, app):
     """Bundle a minimal set of code and public texts. Never package runtime data."""
+    from mac_runtime import bundle_runtime
+    bundle_native_files(page, app / 'Contents/Resources/AI/demo', 'FADIAN_MAC_PDF_DEPS')
+    bundle_runtime(app)
+
+
+def bundle_native_files(page, dst, dependencies):
     src = page.parent
-    dst = app / 'Contents/Resources/AI/demo'
     dst.mkdir(parents=True)
     for name in ('local_service.py', 'agent_bridge.py', 'mcp_server.py', 'edition.py', 'edition.json'):
         shutil.copyfile(src / name, dst / name)
-    from mac_runtime import bundle_runtime
-    bundle_runtime(app)
     for name in ('native_service.py', 'native_mcp.py', 'connections.py'):
         shutil.copyfile(WINDOWS_APP / 'mac-service' / name, dst / name)
     # Optional pure Python dependencies, including the redistribution notices.
-    deps = os.environ.get('FADIAN_MAC_PDF_DEPS')
+    deps = os.environ.get(dependencies)
+    if dependencies == 'FADIAN_WINDOWS_PDF_DEPS' and not deps:
+        raise ValueError('请将 FADIAN_WINDOWS_PDF_DEPS 指向含 pypdf、typing_extensions 和许可文件的目录。')
     if deps:
         deps = Path(deps)
         for file in (deps / 'pypdf').rglob('*.py'):
@@ -324,7 +348,7 @@ def bundle_mac_service(page, app):
         match = re.search(r'<script id="content-data" type="application/json">(.*?)</script>', html.read_text(), re.S)
         data = json.loads(match[1])
         if data.get('seedNotes') or data.get('importedNotes') or data['edition']['name'] != 'clean':
-            raise ValueError('Mac 版仅使用空白书库构建')
+            raise ValueError('原生版仅使用空白书库构建')
         name = next(c['name'] for c in data['codes'] if c['id'] == data['codex']['id'])
         pack = dst / 'codes' / name
         pack.mkdir(parents=True)
@@ -408,7 +432,7 @@ def main():
     planned = {'pc': [f'法典笔记-PC&Mac通用版-{args.tag}.zip'],
                'web': [] if args.web_dir else [f'{pack.file}-网页版-{args.tag}', f'{pack.file}-网页版-{args.tag}.zip'],
                'android': [f'{pack.file}-安卓版-{args.tag}.apk'],
-               'windows': [f'{pack.file}-Windows版-{args.tag}-安装程序.exe', f'{pack.file}-Windows版-{args.tag}-免安装.exe'],
+               'windows': [f'{pack.file}-Windows版-{args.tag}-安装程序.exe', f'{pack.file}-Windows版-{args.tag}-免安装.zip'],
                'mac': [f'{pack.file}-Mac版-{args.tag}.dmg', f'fadian-notes-mac-{args.tag}.zip']}
     web_target = args.web_dir and (args.web_dir / pack.web if pack.web else args.web_dir)
     if web_target and (web_target / 'index.html').exists():

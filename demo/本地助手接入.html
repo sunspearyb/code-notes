@@ -13,13 +13,15 @@ footer{margin-top:36px;padding-top:18px;border-top:1px solid #ebe3d6;font-size:1
 </style></head><body><main><nav><a href="./法典笔记.html">返回法典笔记</a></nav>
 <h1>本地AI助手接入</h1>
 <p>使用已有助手的账号和额度，无需在法典笔记里填写模型 API Key。只有要让应用自行调用模型时，才需要在「模型接口与自动检索设置」中按服务商要求配置。使用云端助手时，交给它的内容可能发送至模型服务商。</p>
-<h2>Mac 原生版 1.2.1</h2>
-<p>把「法典笔记」移到「应用程序」，打开一部法典，在「AI助手」点「接入 AI 助手」。应用内置运行环境，无需另装 Python。普通聊天网页如果只能填写网址，就无法启动这个本地服务。</p>
-<p>1. Codex、Claude Desktop、Cursor、VS Code、WorkBuddy 或 Antigravity 可在列表中点「一键接入」。只更新所选助手的 <code>fadian-mac</code> 项。原配置无法安全合并时会提示手动核对。</p>
-<p>2. 其他助手如能管理自身配置，点「复制接入指令」，粘贴给助手。也可以点「获取通用配置」，按需要复制 JSON、TOML 或分别复制启动命令和参数。服务器名填 <code>fadian-mac</code>，传输方式选 <code>stdio</code>。以应用显示的完整路径为准，保留其他服务器配置。</p>
+<h2>Windows 与 Mac 原生版 1.2.1</h2>
+<p>Windows 用户先安装应用，或完整解压免安装 ZIP，保留 <code>法典笔记.exe</code> 同目录下的 <code>FadianAI</code>。Mac 用户把「法典笔记」移入「应用程序」。打开一部法典，在「AI助手」点「接入 AI 助手」。两种原生版均内置运行环境，无需另装 Python。普通聊天网页如果只能填写网址，就无法启动这个本地服务。</p>
+<p>Windows 使用 <code>fadian-windows</code>，Mac 使用 <code>fadian-mac</code>。通用配置采用本地 <code>stdio</code>，命令填应用显示的完整路径，参数填 <code>--mcp</code>。移动程序前先解除接入，在新位置重新配置。</p>
+<p>1. Codex、Claude Desktop、Cursor、VS Code、WorkBuddy 或 Antigravity 可在列表中点「一键接入」。只更新所选助手中对应的服务项。原配置无法安全合并时会提示手动核对。</p>
+<p>2. 其他助手如能管理自身配置，点「复制接入指令」，粘贴给助手。也可以点「获取通用配置」，按需要复制 JSON、TOML 或分别复制启动命令和参数。按系统填写上述服务器名，传输方式选 <code>stdio</code>。以应用显示的完整路径为准，保留其他服务器配置。</p>
 <p>3. 完全退出并重开助手，按提示允许连接。点「检测连接」可以验证本机服务。只有助手实际保持连接时，页面才会显示「已连接」及助手名称。先在本应用选「只读」，请助手调用 <code>list_codes</code> 确认当前法典，再调用 <code>read_article</code> 读条文。</p>
-<p>4. 切换法典后按新打开的法典授权。每部法典的授权对所有连接到它的助手生效。可随时改回「保险箱」。自动接入的助手可在原列表点「解除接入」再确认。手动接入的请在助手设置中移除 <code>fadian-mac</code> 并重启助手。</p>
-<h3>WorkBuddy 桌面端首次接入（5.13.1）</h3>
+<p>4. 切换法典后按新打开的法典授权。每部法典的授权对所有连接到它的助手生效。可随时改回「保险箱」。自动接入的助手可在原列表点「解除接入」再确认。手动接入的请在助手设置中移除相应的服务 并重启助手。</p>
+<h3>WorkBuddy 桌面端首次接入（Mac 5.13.1）</h3>
+<p>Windows 用户如看到首次信任提示，请核对 <code>fadian-windows</code> 和程序路径，确认后授权。以下步骤以 Mac 为例。</p>
 <p>1. 在法典笔记点 WorkBuddy 旁的「一键接入」后，打开 WorkBuddy。若已在运行，先按 ⌘Q 完全退出再打开。</p>
 <p>2. 在 WorkBuddy 左侧点「专家·技能·连接器」，选顶部的「连接器」，再点右上角「自定义连接器」。</p>
 <p>3. 在「MCP 服务管理」找到 <code>fadian-mac</code>。若显示「0 启用」并提示首次连接需要确认信任，核对这是刚添加的法典笔记服务，点它旁边的「信任」。启用后应显示 11/11 个工具已启用。</p>
@@ -27,14 +29,14 @@ footer{margin-top:36px;padding-top:18px;border-top:1px solid #ebe3d6;font-size:1
 <h2>PC&amp;Mac 通用版</h2>
 <p>使用 Python 3.9 或更高版本，双击通用版的启动文件并保持窗口打开。在「AI助手」中选择权限，按下文配置 <code>fadian-notes</code>。能读取项目并运行本机命令的助手也可以在项目目录里使用 <code>demo/agent.py</code>。</p>
 <p>当前入口支持读取条文和个人笔记、检索、读取及上传材料、提交笔记建议与关联建议。建议出现在「AI助手 → 审阅建议」，由使用者核对来源后修改、收入或忽略。思考提示可以跳过，跳过后不要强迫使用者先填写问题；审阅步骤仍保留。新收入的笔记会保存AI助手原建议和后续个人修改记录。自动修改源码、安装扩展与后台接管尚未实现。</p>
-<h2>两个版本怎样授权</h2>
+<h2>原生版和通用版怎样授权</h2>
 <p>在“AI助手”中，每部法典分别设置AI助手的权限，默认是保险箱：</p>
 <p>- **保险箱**：AI助手读不到条文和笔记，也写不进来。这里只保存你自己的思考。 - **只读**：AI助手可以读条文。是否可以读你的笔记、关联和材料，用“允许读取我的笔记”单独决定。 - **协作**：AI助手还可以导入材料、提交候选笔记。候选要你审阅后才收入，并一直标明来自AI助手。</p>
 <p>单独一则笔记可以在它下方点“对AI助手隐藏”，任何权限下AI助手都读不到。</p>
 <h2>共同的 MCP 工具</h2>
 <p>MCP 是一种AI助手接入方式。接入后，AI助手按法律人读条文的顺序查询：</p>
 <p>| 工具 | 解释方法 | 返回什么 | | --- | --- | --- | | <code>read_article</code> | 文义 | 一条的原文，分款，附引用格式 | | <code>article_context</code> | 体系 | 在哪一编章节、前后条文、你建立的关联和划分的部分 | | <code>article_history</code> | 历史 | 各年文本、增删、对应的修正案 | | <code>article_materials</code> | 目的及其他 | 所选年份与条文对应的材料，包括覆盖该条的章节及自定部分 | | <code>article_notes</code> | — | 所选年份在这一条下的笔记，注明方法和来源 | | <code>search</code> | — | 在条文（和允许时的笔记）中检索 | | <code>propose_note</code> | — | 提交候选笔记，等你审阅（仅“协作”） | | <code>list_codes</code> | — | 有哪些法典、是否打开、给了什么权限 |</p>
-<p>Mac 原生版另提供 <code>read_attachment</code>（授权后读取指定附件的文字）、<code>import_text</code>（导入文字材料）和 <code>propose_link</code>（提交关联建议）。后两项需要协作权限。</p>
+<p>Windows 和 Mac 原生版另提供 <code>read_attachment</code>（授权后读取指定附件的文字）、<code>import_text</code>（导入文字材料）和 <code>propose_link</code>（提交关联建议）。后两项需要协作权限。</p>
 <h2>PC&amp;Mac 通用版的 MCP 配置</h2>
 <p>在通用版根目录启动对应法典。Windows 上先运行 <code>py -3 --version</code> 确认 Python 3.9 或更高版本可用，再双击「打开法典笔记.bat」。Mac 上双击「打开法典笔记.command」。保持启动窗口打开。</p>
 <p>在支持本地 stdio 的助手中添加 <code>fadian-notes</code>。以下示例用于采用 <code>mcpServers</code> 格式的助手。Windows 示例假设 <code>打开法典笔记.bat</code> 位于 <code>C:/Fadian/</code>。请根据实际解压位置修改路径，在已有配置中只合并这一个服务。Mac 原生版使用前文的 <code>fadian-mac</code>。</p>

@@ -212,7 +212,7 @@ function readingNav(){
 function navActive(view){return ui.view===view||view==='terms'&&ui.view==='updates';}
 function navButton([view,name]){const on=navActive(view);return `<button data-action="nav" data-view="${view}" class="${on?'active':''}" ${on?'aria-current="page"':''}>${icon(name)}<span>${titleOf(view)}</span></button>`;}
 function brandmark(){return DATA.icon?`<img class="brandmark icon" src="${DATA.icon}" alt="" aria-hidden="true">`:'<span class="brandmark" aria-hidden="true">法</span>';}
-function saveStateText(){return storageAvailable?(nativeAI?'已保存在这台 Mac':'已保存在此浏览器'):'保存失败 · 请导出备份';}
+function saveStateText(){return storageAvailable?(nativeAI?'已保存在本机':'已保存在此浏览器'):'保存失败 · 请导出备份';}
 // ---------- Where the reader was: each page keeps its place when one switches between pages ----------
 // Places are kept on this device only (KEY-positions), never in the notes or their backups. In 体系阅读
 // the place is the article at the top of the screen, so it survives notes being added above it.
@@ -572,9 +572,11 @@ async function copyText(text,message){
 // the Windows app (维护工具/windows-app) exposes window.FadianShell. saveText may return a message or a Promise of one.
 const SHELL=window.FadianShell||window.FadianAndroid||null;
 const nativeAI=typeof SHELL?.nativeService==='function';
+const nativeWindows=nativeAI&&SHELL.edition==='Windows 版';
+const nativeServer=nativeWindows?'fadian-windows':'fadian-mac';
+const nativePlatform=nativeWindows?'Windows':'Mac';
 function usesServiceFiles(){return service.connected&&!nativeAI;}
-// Editions that never reach the local service: '安卓版', 'Windows 版' or '网页版'; '' for the PC&Mac 通用版 page.
-// The Mac app (维护工具/mac-app) also exposes FadianShell, but runs the local service: FadianShell.localService.
+// Native Windows and Mac apps expose FadianShell.localService. Old shells may only support export.
 function serviceFreeEdition(){if(nativeAI)return '';return OfflineShelf?'单文件离线版':CODEX.personal?'自建法典（本机）':window.FadianAndroid?'安卓版':window.FadianShell&&!window.FadianShell.localService?(window.FadianShell.edition||'Windows 版'):document.querySelector('meta[name="fadian-web-routes"]')?'网页版':location.protocol==='file:'||/^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname)?'':'网页版';}
 // A save dialog or browser download request is not proof that a file reached disk.
 async function download(name,content,type,backupKeys=[],snapshot=Date.now()){

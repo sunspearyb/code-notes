@@ -1,6 +1,6 @@
 [package]
 name = "fadian-notes"
-version = "1.0.0"
+version = "1.2.1"
 edition = "2021"
 description = "法典笔记应用（Windows、Mac）：内嵌全部法典页面的网页外壳"
 publish = false

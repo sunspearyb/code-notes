@@ -12,7 +12,14 @@ sys.path.insert(0, str(HERE))
 import mcp_server as mcp
 
 
+WINDOWS = os.name == 'nt'
+EDITION = 'Windows 原生版' if WINDOWS else 'Mac 原生版'
+SERVER = 'fadian-windows' if WINDOWS else 'fadian-mac'
+
+
 def storage():
+    if WINDOWS:
+        return Path(os.environ.get('LOCALAPPDATA', Path.home()/'AppData/Local')) / 'FadianNotes' / 'native'
     info = plistlib.loads((HERE.parents[2] / 'Info.plist').read_bytes())
     bundle = info['CFBundleIdentifier']
     name = 'native' if bundle == 'cn.fadian.notes' else bundle
@@ -36,16 +43,41 @@ CLIENT = ''
 watching = False
 
 
+def pipe_request(packet, watch=False):
+    # Local named pipe with a per-launch address and challenge key in the user's profile.
+    # Only framed JSON bytes cross this boundary. Never deserialize Python objects.
+    from multiprocessing.connection import Client
+    from multiprocessing import AuthenticationError
+    endpoint = json.loads((storage()/'agent.json').read_bytes())
+    suffix = endpoint['id']
+    if len(suffix) != 32 or not suffix.isalnum():
+        raise ValueError('invalid local pipe')
+    try:
+        with Client('\\\\.\\pipe\\fadian-' + suffix, family='AF_PIPE', authkey=bytes.fromhex(endpoint['key'])) as pipe:
+            pipe.send_bytes(json.dumps(packet, ensure_ascii=False).encode('utf-8'))
+            if watch:
+                pipe.recv_bytes(4096)
+                return
+            if not pipe.poll(25):
+                raise TimeoutError()
+            return json.loads(pipe.recv_bytes(64 * 1024 * 1024))
+    except (EOFError, AuthenticationError) as error:
+        raise OSError('disconnected') from error
+
+
 def presence():
     # The socket exists for as long as the client keeps its initialized stdio session.
     # On app restarts the same client can reconnect without a second handshake.
     while True:
         try:
-            with socket.socket(socket.AF_UNIX) as session:
-                session.connect(str(storage() / 'agent.sock'))
-                session.sendall(json.dumps(['@presence', {'name': CLIENT}, PROFILE]).encode() + b'\n')
-                session.recv(1)
-        except OSError:
+            if WINDOWS:
+                pipe_request(['@presence', {'name': CLIENT}, PROFILE], watch=True)
+            else:
+                with socket.socket(socket.AF_UNIX) as session:
+                    session.connect(str(storage() / 'agent.sock'))
+                    session.sendall(json.dumps(['@presence', {'name': CLIENT}, PROFILE]).encode() + b'\n')
+                    session.recv(1)
+        except (OSError, ValueError, KeyError):
             pass
         threading.Event().wait(2)
 
@@ -67,18 +99,21 @@ def observe(message):
 
 def request(name, arguments):
     try:
-        with socket.socket(socket.AF_UNIX) as client:
-            client.settimeout(20)
-            client.connect(str(storage() / 'agent.sock'))
-            client.sendall(json.dumps([name, arguments, PROFILE], ensure_ascii=False).encode() + b'\n')
-            with client.makefile('rb') as stream:
-                reply = json.loads(stream.readline())
-    except (OSError, ValueError):
-        raise mcp.Problem('请先打开 Mac 原生版「法典笔记」，等本机服务连接后重试。')
+        if WINDOWS:
+            reply = pipe_request([name, arguments, PROFILE])
+        else:
+            with socket.socket(socket.AF_UNIX) as client:
+                client.settimeout(20)
+                client.connect(str(storage() / 'agent.sock'))
+                client.sendall(json.dumps([name, arguments, PROFILE], ensure_ascii=False).encode() + b'\n')
+                with client.makefile('rb') as stream:
+                    reply = json.loads(stream.readline())
+    except (OSError, ValueError, KeyError):
+        raise mcp.Problem(f'请先打开 {EDITION}「法典笔记」，等本机服务连接后重试。')
     if 'error' in reply:
         raise mcp.Problem(reply['error'])
     return reply['result']
 
 
 if __name__ == '__main__':
-    mcp.main(request, TOOLS, 'fadian-mac', observe)
+    mcp.main(request, TOOLS, SERVER, observe)

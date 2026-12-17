@@ -7,10 +7,10 @@
 //! storage folder, so their notes appear here unchanged.
 //! WebView2 keeps that storage under %LOCALAPPDATA%\FadianNotes, which the
 //! uninstaller leaves alone. Exports go to Downloads\法典笔记 through
-//! window.FadianShell.saveText. The Mac app connects to the bundled service by private pipe.
+//! window.FadianShell.saveText. Each desktop app connects to the bundled service by private pipe.
 #![windows_subsystem = "windows"]
 
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 mod native;
 
 use std::{borrow::Cow, fs, path::PathBuf};
@@ -65,15 +65,15 @@ const BRIDGE: &str = r#"(() => {
 const SELFTEST: &str = r#"addEventListener('load', () => setTimeout(async () => {
   let report;
   // stored: reports what an earlier self-test left in localStorage, to check that notes survive a restart.
-  try { const before = localStorage.getItem('fadian-selftest'); localStorage.setItem('fadian-selftest', String(Date.now()));
-        report = 'page:' + !!document.querySelector('main .outline-page, main') + ' edition:' + serviceFreeEdition() + ' codes:' + (DATA.codes || []).length + ' stored:' + !!before + ' save:' + await window.FadianShell.saveText('自检/导出.txt', '法典笔记', 'text/plain'); }
+  try { await serviceStarted; const before = localStorage.getItem('fadian-selftest'); localStorage.setItem('fadian-selftest', String(Date.now()));
+        report = 'page:' + !!document.querySelector('main .outline-page, main') + ' edition:' + (window.FadianShell.edition || serviceFreeEdition()) + ' codes:' + (DATA.codes || []).length + ' stored:' + !!before + ' save:' + await window.FadianShell.saveText('自检/导出.txt', '法典笔记', 'text/plain') + ' service:' + !!service.connected + ' tools:' + (await api('assistant-check')).count; }
   catch (error) { report = 'error:' + error.message; }
   window.ipc.postMessage(JSON.stringify({ selftest: report }));
 }, 1500));"#;
 
 enum UserEvent {
     Reply(u64, bool, String),
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     Service(String),
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Menu(String),
@@ -156,7 +156,7 @@ fn window_icon() -> Option<Icon> {
 }
 
 fn main() -> wry::Result<()> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
         native::run_mcp();
     }
@@ -179,12 +179,12 @@ fn main() -> wry::Result<()> {
         .unwrap_or_else(std::env::temp_dir)
         .join("FadianNotes");
     let mut context = WebContext::new(Some(data));
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     let service = native::start(proxy.clone()).ok();
     let builder = WebViewBuilder::new_with_web_context(&mut context)
         .with_background_color((250, 248, 240, 255))
         .with_clipboard(true)
-        .with_initialization_script(&BRIDGE.replace("@NATIVE@", if cfg!(target_os = "macos") { "yes" } else { "no" }).replace("@EDITION@", if cfg!(target_os = "macos") { "Mac 版" } else { "Windows 版" }))
+        .with_initialization_script(&BRIDGE.replace("@NATIVE@", if cfg!(any(windows, target_os = "macos")) { "yes" } else { "no" }).replace("@EDITION@", if cfg!(target_os = "macos") { "Mac 版" } else { "Windows 版" }))
         .with_custom_protocol("fadian".into(), |_id, request| {
             let page = page_for(request.uri().path());
             Response::builder()
@@ -195,12 +195,12 @@ fn main() -> wry::Result<()> {
         })
         .with_ipc_handler(move |request| {
             let message: serde_json::Value = serde_json::from_str(request.body()).unwrap_or_default();
-            if let Some(report) = message["selftest"].as_str() {
+            if let Some(report) = message["selftest"].as_str().filter(|_| std::env::var_os("FADIAN_SELFTEST").is_some()) {
                 println!("{report}");
                 std::process::exit(0);
             }
             let id = message["id"].as_u64().unwrap_or(0);
-            #[cfg(target_os = "macos")]
+            #[cfg(any(windows, target_os = "macos"))]
             if message["route"].is_string() {
                 if !service.as_ref().is_some_and(|sender| sender.send(message.to_string()).is_ok()) {
                     let _ = proxy.send_event(UserEvent::Reply(id, false, "内置服务未启动，请重开应用或重新解压完整的安装包。".into()));
@@ -257,7 +257,7 @@ fn main() -> wry::Result<()> {
                 let text = serde_json::to_string(&text).unwrap();
                 let _ = webview.evaluate_script(&format!("window.__fadianReply({id},{ok},{text})"));
             }
-            #[cfg(target_os = "macos")]
+            #[cfg(any(windows, target_os = "macos"))]
             Event::UserEvent(UserEvent::Service(line)) => {
                 if line.is_empty() {
                     let _ = webview.evaluate_script("window.__fadianServiceStopped?.()");

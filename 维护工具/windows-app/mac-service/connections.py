@@ -10,8 +10,10 @@ import tempfile
 from local_service import ServiceError
 
 HERE = Path(__file__).resolve().parent
-PROGRAM = HERE.parents[2] / 'MacOS/fadian-notes'
-SERVER = 'fadian-mac'
+WINDOWS = os.name == 'nt'
+SERVER = 'fadian-windows' if WINDOWS else 'fadian-mac'
+PROGRAM = (Path(os.environ.get('FADIAN_WINDOWS_EXE', HERE.parents[1]/'法典笔记.exe'))
+           if WINDOWS else HERE.parents[2] / 'MacOS/fadian-notes')
 # config file relative to the user's home, root key, conventional app names
 PROFILES = {
     'codex': ('Codex', '.codex/config.toml', 'mcp_servers', ('Codex', 'ChatGPT')),
@@ -22,7 +24,7 @@ PROFILES = {
     'antigravity': ('Antigravity', '.gemini/config/mcp_config.json', 'mcpServers', ('Antigravity',)),
 }
 LEGACY_PATHS = {'workbuddy': '.workbuddy/.mcp.json', 'antigravity': '.gemini/antigravity/mcp_config.json'}
-CONFLICT = '已有其他同名配置或自定义选项。请在助手里核对 fadian-mac，原文件已保留。'
+CONFLICT = f'已有其他同名配置或自定义选项。请在助手里核对 {SERVER}，原文件已保留。'
 
 
 def location(key):
@@ -30,6 +32,9 @@ def location(key):
         raise ServiceError('请选择列表中的助手。')
     home = Path.home()
     path = home / PROFILES[key][1]
+    if WINDOWS and key in ('claude', 'vscode'):
+        roaming = Path(os.environ.get('APPDATA', home/'AppData/Roaming'))
+        path = roaming / ('Claude/claude_desktop_config.json' if key == 'claude' else 'Code/User/mcp.json')
     if key == 'codex' and os.environ.get('CODEX_HOME'):
         base = Path(os.environ['CODEX_HOME'])
         if base.is_absolute():
@@ -52,7 +57,7 @@ def dumps(value):
 
 
 def toml(item):
-    return '[mcp_servers.fadian-mac]\ncommand = ' + dumps(item['command']) + '\nargs = ' + json.dumps(item['args']) + '\n'
+    return f'[mcp_servers.{SERVER}]\ncommand = ' + dumps(item['command']) + '\nargs = ' + json.dumps(item['args']) + '\n'
 
 
 def formats():
@@ -84,7 +89,7 @@ def load(key):
     if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_size > 4194304)):
         raise ServiceError('配置文件有特殊格式、链接或过大。请使用通用配置。')
     raw = path.read_bytes() if path.exists() else None
-    text = (raw or b'').decode('utf-8')
+    text = (raw or b'').decode('utf-8-sig')
     root = PROFILES[key][2]
     doc = parse(text, root)
     group = doc.get(root, {})
@@ -93,7 +98,7 @@ def load(key):
         state = 'new'
     elif old == entry(key):
         state = 'configured'
-    elif old == {'command': '/usr/bin/python3', 'args': ['-I', '-B', str(HERE/'native_mcp.py')]}:
+    elif not WINDOWS and old == {'command': '/usr/bin/python3', 'args': ['-I', '-B', str(HERE/'native_mcp.py')]}:
         state = 'legacy'
     elif old == entry(root=root):
         state = 'manual'
@@ -107,8 +112,13 @@ def info(key):
     path = location(key)
     result = {'key': key, 'title': title, 'path': str(path)}
     try:
-        result['detected'] = path.is_file() or any((folder/(app+'.app')).is_dir()
-            for app in apps for folder in (Path('/Applications'), Path.home()/'Applications'))
+        if WINDOWS:
+            programs = Path(os.environ.get('LOCALAPPDATA', Path.home()/'AppData/Local')) / 'Programs'
+            result['detected'] = path.is_file() or any((base/app).is_dir() for app in apps
+                for base in (programs, Path(os.environ.get('ProgramFiles', 'C:/Program Files'))))
+        else:
+            result['detected'] = path.is_file() or any((folder/(app+'.app')).is_dir()
+                for app in apps for folder in (Path('/Applications'), Path.home()/'Applications'))
         result['state'] = load(key)[-1] if path.exists() or path.is_symlink() else 'new'
     except (OSError, ValueError, ImportError, RecursionError, ServiceError) as exc:
         result.update(state='blocked', reason=str(exc) if isinstance(exc, ServiceError) else
@@ -128,7 +138,7 @@ def check_registration(key):
 def rewrite_toml(text, remove_old, item):
     # Modify only a standalone table. Reject edits that would touch other settings.
     if remove_old:
-        match = re.search(r'(?m)^[ \t]*\[mcp_servers\.fadian-mac\][ \t]*\r?$', text)
+        match = re.search(rf'(?m)^[ \t]*\[mcp_servers\.{re.escape(SERVER)}\][ \t]*\r?$', text)
         if not match:
             raise ServiceError(CONFLICT)
         tail = text[match.end():]
@@ -172,17 +182,19 @@ def update(key, action):
         if check != target:
             raise ServiceError(CONFLICT)
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # On Windows a still-open NamedTemporaryFile cannot be moved over the destination.
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
             tmp = Path(temp.name)
-            try:
-                temp.write(output.encode('utf-8'))
-                temp.flush()
-                os.fsync(temp.fileno())
-                if path.is_symlink() or (path.read_bytes() if path.exists() else None) != raw:
-                    raise ServiceError('助手刚修改了配置，请重新打开接入窗口后再试。')
-                os.replace(tmp, path)
-            finally:
-                tmp.unlink(missing_ok=True)
+        try:
+            with tmp.open('wb') as staged:
+                staged.write(output.encode('utf-8'))
+                staged.flush()
+                os.fsync(staged.fileno())
+            if path.is_symlink() or (path.read_bytes() if path.exists() else None) != raw:
+                raise ServiceError('助手刚修改了配置，请重新打开接入窗口后再试。')
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
         return info(key)
     except (OSError, ValueError, ImportError, RecursionError):
         raise ServiceError('无法安全更新配置。请检查文件格式和权限，或选用通用配置。')
@@ -196,7 +208,8 @@ def diagnose():
     data = ''.join(json.dumps(dict(jsonrpc='2.0', method=name, params=params, **({} if i == 1 else {'id': i})))+'\n'
                    for i, (name, params) in enumerate(methods))
     try:
-        proc = subprocess.run([PROGRAM, '--mcp'], input=data, text=True, capture_output=True,
+        proc = subprocess.run([PROGRAM, '--mcp'], input=data, text=True, encoding='utf-8', capture_output=True,
+                              creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0,
                               env={**os.environ, 'FADIAN_DIAGNOSTIC': '1'}, timeout=10, check=True)
         init, tools, reply = [json.loads(line)['result'] for line in proc.stdout.splitlines()]
         if (init['serverInfo']['name'] == SERVER and 'list_codes' in [t['name'] for t in tools['tools']]

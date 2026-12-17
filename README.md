@@ -39,7 +39,7 @@
 - **导出笔记** 可将若干章、节、法条或自定部分与相应笔记合并为 Word、PDF 或 Markdown。勾选的条文跨列表保留并去重。只勾选章内部分条文时不附整章笔记。隐藏笔记默认不进入选编。
 - **导出同步**：导出 JSON 和 Markdown。单部 JSON 和书库备份都包含章节与自定部分草稿，同一位置已有草稿时保留本机内容。电脑完整版可通过网盘文件夹同步。同一则笔记冲突时保留较晚版本，较早版本进入修改记录；删除记录也参与合并。
 - **记忆卡片** 在“设置 → 记忆与复习”选择每日条数。按法典和年份分别练习，先复习到期条文，再学习新条文。也可以并排对照易混条文。
-- **AI 助手**　Mac 原生版 1.2.1 和 PC&Mac 通用版支持本地 MCP。每部法典分别授权，默认使用保险箱。助手提交的建议须经本人审阅才能收入。详见[接入说明](demo/本地助手接入.md)。
+- **AI 助手**　Windows 与 Mac 原生版 1.2.1、PC&Mac 通用版均支持本地 MCP。每部法典分别授权，默认使用保险箱。助手提交的建议须经本人审阅才能收入。详见[接入说明](demo/本地助手接入.md)。
 - **跨法典关联**：在法条精读「关联」栏点「建立关联」，选择法典，再按条号或条旨查找条文，可点选字句或概念。应用版、网页版和电脑完整版均支持；新版网页要先完成离线缓存。单文件离线版已内置跨法典数据。分别打开旧式多文件版时，浏览器可能限制读取其他页面。关联阅读中的旧入口已移除，原有记录仍保留。
 - **刑法修正标记**：点击条文标题下的“修三 2001”等标记查看对应修正案。带“法定”的条旨附罪名依据；其他条旨是拟定的阅读提示。
 
@@ -49,40 +49,44 @@
 
 [查看更新说明](CHANGELOG.md) · [下载正式版](https://github.com/sunspearyb/code-notes/releases/latest)。在 Assets 中选择适合的文件。升级前请先在旧版逐部导出 JSON，有附件时选择含附件的备份。
 
-苹果电脑请下载 [Mac 原生版 1.2.1](https://github.com/sunspearyb/code-notes/releases/tag/v1.2.1)。Windows 上需要接入 AI 助手时，请用 [PC&Mac 通用版 1.1.1](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip)。其他终端安装文件见 [1.1.0 下载页](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0)。
+[Windows 与 Mac 原生版 1.2.1](https://github.com/sunspearyb/code-notes/releases/tag/v1.2.1) 均可直接接入本地 AI 助手。[安卓和单文件离线版 1.1.0](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0) 仍可下载。
 
 | 设备 | 推荐 | 文件 |
 |---|---|---|
 | 苹果电脑 | Mac 版，解压后将应用移入“应用程序” | `fadian-notes-mac-1.2.1.zip` |
-| Windows 电脑 | Windows 版 | `fadian-notes-windows-setup-1.1.0.exe`（免安装：`-portable-`） |
+| Windows 电脑 | Windows 原生版 1.2.1，免安装包需完整解压 | [Windows 安装版](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-windows-setup-1.2.1.exe) · [免安装 ZIP](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-windows-portable-1.2.1.zip) |
 | 安卓手机 | Android 7 及以上，内含五部法典 | `fadian-notes-android-1.1.0.apk` |
 | 苹果手机、iPad、鸿蒙 5 以上的华为手机 | 手机网页版 | 下方网址 |
 | 电脑，无需安装，首次即可断网 | 单文件离线版，解压后打开 HTML | `fadian-notes-offline-1.1.0.zip` |
-| Windows 接入 AI 助手、网盘同步 | PC&Mac 通用版 1.1.1，解压后运行启动文件 | [fadian-notes-source-1.2.1.zip](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip) |
+| 网盘文件夹同步 | PC&Mac 通用版 1.1.1，解压后运行启动文件 | [fadian-notes-source-1.2.1.zip](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip) |
 
 Mac 版、Windows 版是一个应用包含五部法典，点左上角法典名称旁的 ▾ 切换，各法典的笔记分开保存。以前单独安装过民法典版、网络法典版的，见安装说明第五节。安卓版沿用 1.0.0 的签名。先在旧应用中逐部导出 JSON 备份，再直接覆盖安装。卸载会删除本机笔记。
 
 ### 从 1.1.0 升级后有哪些变化
 
-Mac 原生版 1.2.1 包含两个中间版本的改动。1.1.1 和 1.2.0 没有单独发布到 GitHub，可直接升级。
+Windows 与 Mac 原生版 1.2.1 包含两个中间版本的改动。1.1.1 和 1.2.0 没有单独发布到 GitHub，可直接升级。
 
 | 版本 | 主要变化 |
 |---|---|
 | 1.1.1 | 统一目录和顶栏的搜索规则，保留各自范围。修复附件恢复、刑法第一条条旨误标、分段选择、AI 建议重复、审阅保存和 MCP 查询范围问题。 |
 | 1.2.0 | Mac 原生版加入本机服务、11 个 MCP 工具、分书授权、模型接口、自动检索和建议审阅，补强隐藏笔记保护。 |
-| 1.2.1 | Mac 版内置运行环境，支持六款助手一键配置、通用配置、检测连接和查看在线助手。 |
+| 1.2.1 | Windows 与 Mac 原生版内置运行环境，支持六款助手一键配置、通用配置、检测连接和查看在线助手。 |
 
 [逐项更新及旧版注意事项](CHANGELOG.md) · [Windows 接入与核验](各终端安装说明.md)
 
-### 在 Mac 原生版 1.2.1 接入 AI 助手
+### 在 Windows 或 Mac 原生版 1.2.1 接入 AI 助手
 
-解压后先把「法典笔记」移入「应用程序」，再打开一部法典，点「AI助手 → 接入 AI 助手」。应用自带运行环境，无需安装 Python 或命令行开发工具。使用已有助手的账号和额度，无需在法典笔记里另填 API Key。
+安装版与免安装版沿用同一 Windows 账户的原书库。免安装版改为 ZIP，请完整解压到固定目录，保留 `法典笔记.exe` 旁的 `FadianAI` 文件夹。Windows 使用 `fadian-windows`，Mac 使用 `fadian-mac`。移动应用前请先解除接入，移好后重新配置。
+
+Mac 用户先把「法典笔记」移入「应用程序」。在电脑上打开一部法典，点「AI助手 → 接入 AI 助手」。应用自带运行环境，无需安装 Python 或命令行开发工具。使用已有助手的账号和额度，无需在法典笔记里另填 API Key。
 
 - 在检测到的助手旁点「一键接入」。支持 Codex、Claude Desktop、Cursor、VS Code、WorkBuddy 和 Antigravity 的常用配置。
 - 其他支持本地 MCP（stdio）的助手，可点「复制接入指令」并粘贴给助手。如果需要手动添加，点「获取通用配置」复制命令和参数，或选用 JSON、TOML。
 - 完全退出并重开助手，按提示授权。WorkBuddy 用户请按下方步骤确认首次连接。
 
-#### WorkBuddy 桌面端首次接入（5.13.1）
+#### Mac 上的 WorkBuddy 桌面端首次接入（5.13.1）
+
+Windows 用户在 WorkBuddy 中核对 `fadian-windows`，如有首次信任提示，确认路径指向自己的法典笔记后再授权。以下菜单名称以 Mac 版为准。
 
 1. 在法典笔记点 WorkBuddy 旁的「一键接入」后，打开 WorkBuddy。若已在运行，先按 ⌘Q 完全退出再打开。
 2. 在 WorkBuddy 左侧点「专家·技能·连接器」，选顶部的「连接器」，再点右上角「自定义连接器」。
@@ -91,7 +95,7 @@ Mac 原生版 1.2.1 包含两个中间版本的改动。1.1.1 和 1.2.0 没有�
 
 #### 核对连接与权限
 
-先选「只读」，保持「允许读取我的笔记、关联和材料」未勾选。打开宪法，让助手用 `fadian-mac` 读取第三十三条原文。
+先选「只读」，保持「允许读取我的笔记、关联和材料」未勾选。打开宪法，让助手用对应服务（Windows 为 `fadian-windows`，Mac 为 `fadian-mac`）读取 2018 年宪法第三十三条，应显示四款。
 
 「检测连接」会检查本机服务和 11 个工具。只有助手实际保持连接时才显示「已连接」。笔记和材料另行授权。需要助手提交建议时选「协作」，在「AI助手 → 审阅建议」中核对后决定是否收入。使用云端模型时，交给助手的内容可能发送至模型服务商。详见[安装、排错和解除接入](各终端安装说明.md)。
 
@@ -125,7 +129,7 @@ Mac 原生版 1.2.1 包含两个中间版本的改动。1.1.1 和 1.2.0 没有�
 
 ## PC&Mac 通用版
 
-**Windows 用户如需接入智能体**，请下载 [1.2.1 纯净源码包](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip)，完整解压后双击根目录的「打开法典笔记.bat」。包内 PC&Mac 通用版显示 1.1.1，包含上述保存修复，使用 `fadian-notes`。Windows 安装版和免安装版均未内置 MCP 服务。原 [1.1.0 通用版](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0) 在审阅后立即关闭可能来不及保存，请先备份再换用修复版。
+需要网盘文件夹同步时，可下载 [PC&Mac 通用版 1.1.1](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip)。完整解压后，Windows 双击「打开法典笔记.bat」。这个版本使用 `fadian-notes`，与原生版分开保存书库。1.1.0 通用版在审阅后立即关闭可能漏存笔记，请先备份再换用 1.1.1。
 
 ### 打开
 
@@ -166,13 +170,19 @@ TXT、Markdown、DOCX 可以直接提取文字。PDF 需要可选组件 pypdf：
 
 ## 本版说明
 
-Mac 原生版为 1.2.1。纯净源码包内的通用版显示 1.1.1。独立 Windows、安卓和单文件离线安装包仍为 1.1.0。手机网页版首次打开需联网，请等页面完整缓存。版本记录见[更新说明](CHANGELOG.md)。
+Windows 和 Mac 原生版为 1.2.1。纯净源码包内的通用版显示 1.1.1。安卓和单文件离线安装包仍为 1.1.0。手机网页版首次打开需联网，请等页面完整缓存。版本记录见[更新说明](CHANGELOG.md)。
 
 刑法的 140 条拟定条旨尚未逐条审定；部分罪名依据仍为政府网站或法规库转载，36 处中间年份文本缺少独立文本对照。立法法有 5 条旧条文被自动判为删去或并入，跨年对应待人工复核。来源与核对记录见 `新法典/刑法及历次修正案/` 和 `新法典/立法法/`。页面不会自动核验法律的最新状态。
 
-Codex 和 WorkBuddy 5.13.1 桌面端均已验证自动连接、读取条文、提交建议和审阅保存。其他四款助手已检查配置和 MCP 通信，尚未逐一用客户端实测。
+在 Windows 11 上通过 Codex 验证了一键配置、11 个工具、读取条文、提交建议、审阅保存和重开核对。其余五款助手已验证配置写入和移除，尚未逐一用 Windows 客户端连接。
+
+Mac 版的 Codex 和 WorkBuddy 5.13.1 桌面端均已验证自动连接、读取条文、提交建议和审阅保存。其他四款助手已检查配置和 MCP 通信，尚未逐一用客户端实测。
 
 自建法典的侧栏如未显示「AI助手」，可从「关联阅读 → 新知导入 → 配置AI助手」进入。记忆卡片仍可能抽到附件和已删条文，跨法典切换后需自行查找目标条文。
+
+### 从源码构建 Windows 版
+
+使用 [Windows 源码包](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-windows-source-1.2.1.zip) 或对应的主分支源码。GitHub 自动生成的 v1.2.1 源码保留原标签快照。准备 Rust、cargo-xwin、x86_64-pc-windows-msvc 目标和 NSIS。将 `FADIAN_WINDOWS_PYTHON` 指向 [CPython 3.13.12 官方 x64 嵌入包](https://www.python.org/downloads/release/python-31312/)，校验值见 `维护工具/windows_runtime.py`。将 `FADIAN_WINDOWS_PDF_DEPS` 指向含 pypdf、typing_extensions 和各自许可的目录。运行 `python3 demo/build.py` 后运行 `python3 维护工具/制作各终端版本.py --source . --only windows --tag 1.2.1`。解压免安装包后，可在 Windows 上用内置解释器运行 `维护工具/test-windows-service.py`，参数为 `法典笔记.exe` 所在目录。
 
 ### 从源码构建 Mac 版
 

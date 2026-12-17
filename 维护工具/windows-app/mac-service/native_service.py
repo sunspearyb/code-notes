@@ -3,7 +3,6 @@ The parent owns stdin. EOF ends both the service and all in-memory credentials.
 """
 import base64
 import copy
-import fcntl
 import hashlib
 import json
 import os
@@ -16,7 +15,7 @@ import threading
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 os.environ.pop('FADIAN_CODEX', None)
-from native_mcp import mcp, storage, TOOLS
+from native_mcp import mcp, storage, TOOLS, SERVER, EDITION, WINDOWS
 from edition import load_codex, pack_names
 from local_service import LocalService, MAX_FILE, ServiceError, atomic, write_json, stamp, extract_text
 from agent_bridge import handle
@@ -101,7 +100,7 @@ class Library:
             name = NAMES[book_id]
             codex = PACKS[name]
             path = HERE / 'codes' / name / codex['files']['history']
-            book = {'codex': codex, 'history': json.loads(path.read_text())}
+            book = {'codex': codex, 'history': json.loads(path.read_bytes())}
         elif re.fullmatch('mine-[0-9a-f]{24}', book_id) and payload['codex']['id'] == book_id:
             name = book_id
             book = payload
@@ -147,7 +146,7 @@ class Library:
             return connections.diagnose()
         if path == 'status':
             return {**s.status(), 'defaultBackupDirectory': str(self.home.parent / '法典笔记备份' / self.active),
-                    'agentProject': 'fadian-mac', 'nativeBook': s.book_id}
+                    'agentProject': SERVER, 'nativeBook': s.book_id}
         if path == 'native-file':
             record, raw = s.attachment(body['id'])
             if hashlib.sha256(raw).hexdigest() != record['sha256']:
@@ -186,60 +185,115 @@ class Library:
                         mode = s.config['aiAccess']
                         entry.update(access=mcp.LEVELS[mode], notesReadable=mode != 'vault' and s.config['aiReadNotes'])
                     codes.append(entry)
-                return {'codes': codes, 'howToAsk': mcp.METHOD_NOTE, 'edition': 'Mac 原生版'}
+                return {'codes': codes, 'howToAsk': mcp.METHOD_NOTE, 'edition': EDITION}
             if not s:
-                raise ServiceError('请先在 Mac 原生版打开要使用的法典。')
+                raise ServiceError(f'请先在 {EDITION}打开要使用的法典。')
             code = str(args.get('code') or '').strip(' 《》')
             if code and code not in (active, s.book_id, s.codex['short'], s.codex['name']):
-                raise ServiceError('请先在 Mac 原生版切换到指定的法典。')
+                raise ServiceError(f'请先在 {EDITION}切换到指定的法典。')
             with s.lock:
                 return agent_tool(s, name, args)
+
+
+def assistant_packet(lib, peer, read, wait):
+    try:
+        packet = json.loads(read())
+        name, args, profile = [*packet, ''] if len(packet) == 2 else packet
+        connections.check_registration(profile)
+        if name == '@presence':
+            label = connections.PROFILES[profile][0] if profile else str(args.get('name', ''))[:64] or 'MCP 助手'
+            with lib.lock:
+                lib.sessions[peer] = (profile, label)
+            try:
+                wait()
+            finally:
+                with lib.lock:
+                    lib.sessions.pop(peer, None)
+            return
+        result = {'result': lib.tool(name, args)}
+    except (EOFError, ConnectionError):
+        return
+    except (ServiceError, mcp.Problem) as error:
+        result = {'error': str(error)}
+    except Exception:
+        result = {'error': '参数无效或本机操作未完成。'}
+    return json.dumps(result, ensure_ascii=False).encode()
 
 
 class Assistant(socketserver.StreamRequestHandler):
     def handle(self):
         self.request.settimeout(10)
-        try:
-            packet = json.loads(self.rfile.readline(4 * 1024 * 1024))
-            name, args, profile = [*packet, ''] if len(packet) == 2 else packet
-            connections.check_registration(profile)
-            lib = self.server.library
-            if name == '@presence':
-                label = connections.PROFILES[profile][0] if profile else str(args.get('name', ''))[:64] or 'MCP 助手'
-                self.request.settimeout(None)
-                with lib.lock:
-                    lib.sessions[self] = (profile, label)
-                try:
-                    self.rfile.read(1)
-                finally:
-                    with lib.lock:
-                        lib.sessions.pop(self, None)
+        def wait():
+            self.request.settimeout(None)
+            self.rfile.read(1)
+        response = assistant_packet(self.server.library, self, lambda: self.rfile.readline(4 * 1024 * 1024), wait)
+        if response:
+            self.wfile.write(response + b'\n')
+
+
+if not WINDOWS:
+    class Server(socketserver.ThreadingUnixStreamServer):
+        daemon_threads = True
+
+
+class PipeServer:
+    def __init__(self, path, library):
+        from multiprocessing.connection import Listener
+        import secrets
+        self.library = library
+        self.key = secrets.token_bytes(32)
+        suffix = secrets.token_hex(16)
+        self.pipe = Listener('\\\\.\\pipe\\fadian-' + suffix, family='AF_PIPE')
+        write_json(path, {'id': suffix, 'key': self.key.hex()})
+
+    def serve_forever(self):
+        while True:
+            try:
+                peer = self.pipe.accept()
+            except (OSError, TypeError):
                 return
-            result = {'result': lib.tool(name, args)}
-        except ConnectionError:
-            return
-        except (ServiceError, mcp.Problem) as error:
-            result = {'error': str(error)}
-        except Exception:
-            result = {'error': '参数无效或本机操作未完成。'}
-        self.wfile.write(json.dumps(result, ensure_ascii=False).encode() + b'\n')
+            threading.Thread(target=self.handle, args=(peer,), daemon=True).start()
 
+    def handle(self, peer):
+        from multiprocessing.connection import deliver_challenge, answer_challenge
+        from multiprocessing import AuthenticationError
+        with peer:
+            try:
+                deliver_challenge(peer, self.key)
+                answer_challenge(peer, self.key)
+                if not peer.poll(10):
+                    return
+                response = assistant_packet(self.library, peer, lambda: peer.recv_bytes(4194304),
+                                            lambda: peer.recv_bytes(4096))
+                if response:
+                    peer.send_bytes(response)
+            except (AuthenticationError, OSError, EOFError, ValueError):
+                return
 
-class Server(socketserver.ThreadingUnixStreamServer):
-    daemon_threads = True
+    def server_close(self):
+        self.pipe.close()
 
 
 def main():
     os.umask(0o077)
     home = storage()
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    guard = (home / 'app.lock').open('a')
-    fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    path = home / 'agent.sock'
-    if path.is_socket():
-        path.unlink()
-    server = Server(str(path), Assistant)
-    server.library = lib = Library(home)
+    guard = (home / 'app.lock').open('a+b')
+    lib = Library(home)
+    if WINDOWS:
+        import msvcrt
+        guard.seek(0)
+        msvcrt.locking(guard.fileno(), msvcrt.LK_NBLCK, 1)
+        path = home / 'agent.json'
+        server = PipeServer(path, lib)
+    else:
+        import fcntl
+        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        path = home / 'agent.sock'
+        if path.is_socket():
+            path.unlink()
+        server = Server(str(path), Assistant)
+        server.library = lib
     threading.Thread(target=server.serve_forever, daemon=True).start()
     output = threading.Lock()
 

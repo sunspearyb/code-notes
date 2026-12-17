@@ -3,6 +3,7 @@
 Unicode true
 SetCompressor /SOLID lzma
 !include MUI2.nsh
+!include FileFunc.nsh
 
 ; EXE、OUTFILE、VERSION（四段数字）、TAG（版本号）由制作脚本传入；APPNAME、APPID 区分不同法典的应用，默认为法典笔记
 !ifndef APPNAME
@@ -23,7 +24,7 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "法典笔记"
 
 !define MUI_ICON "..\应用图标\windows.ico"
 !define MUI_UNICON "..\应用图标\windows.ico"
-!define MUI_WELCOMEPAGE_TEXT "将在本机安装${APPNAME}。$\r$\n$\r$\n笔记保存在本机，升级或卸载都不会删除。换电脑时，请在「导出同步」中导出 JSON 备份。"
+!define MUI_WELCOMEPAGE_TEXT "将在本机安装${APPNAME}。$\r$\n$\r$\n升级前请先导出含附件的 JSON 备份，再完全退出法典笔记和已接入的助手。笔记保存在本机，卸载后仍会保留。"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APPNAME}.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "打开${APPNAME}"
 !insertmacro MUI_PAGE_WELCOME
@@ -44,7 +45,7 @@ Function .onInit
   StrCmp $0 "" 0 found
   ReadRegStr $0 HKCU "SOFTWARE\${WEBVIEW2_KEY}" "pv"
   StrCmp $0 "" 0 found
-  MessageBox MB_YESNO|MB_ICONINFORMATION "这台电脑缺少 Microsoft Edge WebView2 运行组件，法典笔记需要它显示页面。Windows 11 和更新过的 Windows 10 一般已经自带。$\r$\n$\r$\n是否打开微软官网下载？安装后请重新运行本安装程序。" IDNO done
+  MessageBox MB_YESNO|MB_ICONINFORMATION "这台电脑缺少 Microsoft Edge WebView2 运行组件，法典笔记需要它显示页面。Windows 11 和更新过的 Windows 10 一般已经自带。$\r$\n$\r$\n是否打开微软官网下载？安装后请重新运行本安装程序。" /SD IDNO IDNO done
   ExecShell "open" "https://developer.microsoft.com/microsoft-edge/webview2/"
   done:
   Abort
@@ -54,6 +55,16 @@ FunctionEnd
 Section "安装"
   SetOutPath "$INSTDIR"
   File "/oname=${APPNAME}.exe" "${EXE}"
+  SetOutPath "$INSTDIR\FadianAI"
+  File /r "${AIDIR}/*"
+  SetOutPath "$INSTDIR"
+  ; /NOINTEGRATION unpacks the same payload for isolated installation tests.
+  ${GetParameters} $1
+  ClearErrors
+  ${GetOptions} $1 "/NOINTEGRATION" $2
+  IfErrors register
+  Goto installed
+  register:
   WriteUninstaller "$INSTDIR\卸载${APPNAME}.exe"
   CreateShortcut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\${APPNAME}.exe"
   CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${APPNAME}.exe"
@@ -63,9 +74,11 @@ Section "安装"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\卸载${APPNAME}.exe"'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+  installed:
 SectionEnd
 
 Section "Uninstall"
+  !include "${CLEANUP}"
   Delete "$INSTDIR\${APPNAME}.exe"
   Delete "$INSTDIR\卸载${APPNAME}.exe"
   RMDir "$INSTDIR"
