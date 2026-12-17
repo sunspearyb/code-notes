@@ -66,6 +66,13 @@ Move the app to Applications before opening it. Open a code, then choose **AI助
 3. Choose **只读** for read-only access to the current code. Notes and materials require separate permission. **协作** allows suggestions. Review them in **审阅建议** before saving. Cloud assistants may send shared content to their providers.
 4. To stop sharing this code, choose **保险箱**. To remove an automatic setup, choose **解除接入** and confirm. Remove manual entries in the client. Restart the client after changes.
 
+#### WorkBuddy desktop 5.13.1 · First connection
+
+1. Select **一键接入** next to WorkBuddy in the Mac app. Open WorkBuddy. If it is already running, quit with ⌘Q and reopen it.
+2. In the WorkBuddy sidebar, select **专家·技能·连接器**. Select **连接器** at the top, then **自定义连接器** in the upper right.
+3. Find `fadian-mac` in **MCP 服务管理**. If it shows **0 启用** and requests trust, verify that this is the local service you just added and click **信任**. Check that all 11 tools are enabled.
+4. Check that WorkBuddy appears under **已连接** in 法典笔记. After this first approval, WorkBuddy reconnects automatically on a full restart. You can test with **只读** while keeping access to notes and materials off.
+
 The [Mac setup guide](各终端安装说明.md) explains the `fadian-mac` server. The desktop folder edition uses `fadian-notes` and requires Python 3.9 or later.
 
 #### Mobile web edition
@@ -96,7 +103,7 @@ Back up each code before upgrading. The maintainer builds the Android APK with t
 
 The 140 draft Criminal Law headings have not been individually approved. Some offence-name sources remain government/database reprints; 36 reconstructed intermediate texts lack an independent comparison. Five unmatched older Legislation Law provisions need manual review. Source records are included in `新法典/`. The application does not check for newer legislation automatically.
 
-Codex loaded the configuration automatically. WorkBuddy 5.13.1's bundled client required an explicit path to the generated configuration in our test. Automatic discovery in the WorkBuddy desktop app remains unverified. Both clients read an article and submitted a suggestion that we reviewed and saved in the Mac app. We checked the configuration and MCP transport for the other four clients.
+We verified automatic connection with Codex and the WorkBuddy 5.13.1 desktop app. After a one-time trust confirmation, WorkBuddy reconnected on a full restart. Both clients read an article and submitted a suggestion that we reviewed and saved in the Mac app. We checked the configuration and MCP transport for the other four clients.
 
 If a custom code lacks the AI sidebar entry, use 关联阅读 → 新知导入 → 配置AI助手. Flashcards may still include annexes and deleted provisions. Switching codes does not jump to the linked article.
 
