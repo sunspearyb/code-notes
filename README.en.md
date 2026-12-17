@@ -44,7 +44,7 @@ The software is built on six principles, which matter as much as the methods of 
 
 [Release notes](CHANGELOG.md) · [Latest release](https://github.com/sunspearyb/code-notes/releases/latest) · [Installation guide in Chinese](各终端安装说明.md). Back up each code before upgrading. Include any attachments.
 
-Download [Mac 1.2.1](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-mac-1.2.1.zip). For Windows, Android, the single-file offline edition and the desktop folder edition, use the [1.1.0 downloads](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0).
+Download [Mac 1.2.1](https://github.com/sunspearyb/code-notes/releases/tag/v1.2.1) or the [desktop folder edition 1.1.1 bundled in the clean 1.2.1 source archive](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip). The [1.1.0 downloads](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0) include the standalone Windows app, Android app and offline HTML edition.
 
 | Device | Recommended | File |
 |---|---|---|
@@ -53,9 +53,21 @@ Download [Mac 1.2.1](https://github.com/sunspearyb/code-notes/releases/download/
 | Android | Android 7 or later, all five codes included | `fadian-notes-android-1.1.0.apk` |
 | Offline desktop use | Unzip and open the HTML file | `fadian-notes-offline-1.1.0.zip` |
 | iPhone, iPad, HarmonyOS 5+ | Mobile web edition | links below |
-| Uploading sources, local AI assistants | Desktop folder edition | `fadian-notes-pc-mac-1.1.0.zip` |
+| Local assistants on Windows | Desktop folder edition 1.1.1 | [fadian-notes-source-1.2.1.zip](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip) |
 
 The Mac and Windows apps are one app for all five codes: switch with the ▾ beside the code's name at the top left. Each code keeps its own notes. The apps are not signed with paid certificates, so macOS and Windows ask once before the first launch.
+
+#### Changes since 1.1.0
+
+Mac users can upgrade directly to 1.2.1. Versions 1.1.1 and 1.2.0 were intermediate builds without separate GitHub releases.
+
+- **1.1.1** aligned article-number matching while preserving the scope of each search. It fixed attachment recovery, an incorrect heading for Criminal Law Article 1, accessible labels for selecting paragraphs, duplicate AI suggestions, saving before marking a suggestion accepted, and year and scope filters in MCP queries.
+- **1.2.0** added a local service, 11 MCP tools, per-code permissions, hidden-note filtering, model and search integration, and suggestion review to the Mac app.
+- **1.2.1** bundles the Mac runtime, adds setup for six assistants, supports manual MCP configuration and displays live connections. See the [full change log](CHANGELOG.md).
+
+#### Check MCP on Windows
+
+Use the desktop folder edition with Python 3.9 or later. The standalone Windows installers do not include an MCP service. Extract the full clean archive and run `打开法典笔记.bat`. Keep the console open. Configure `fadian-notes` to launch `py` with two arguments, `-3` and the absolute path to `demo/mcp_server.py`. In read-only mode, ask the assistant to call `list_codes` and then `read_article` for Article 33 of the 2018 Constitution. Expect four paragraphs. To test saving, use a test library, enable collaboration, submit one suggestion, review it and reopen the library. The 1.1.0 folder edition could mark a suggestion as accepted before the note was saved. Use the corrected 1.1.1 folder edition linked above. [Setup guide](各终端安装说明.md).
 
 #### Connect an assistant on Mac 1.2.1
 

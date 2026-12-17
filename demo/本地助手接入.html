@@ -36,9 +36,40 @@ footer{margin-top:36px;padding-top:18px;border-top:1px solid #ebe3d6;font-size:1
 <p>| 工具 | 解释方法 | 返回什么 | | --- | --- | --- | | <code>read_article</code> | 文义 | 一条的原文，分款，附引用格式 | | <code>article_context</code> | 体系 | 在哪一编章节、前后条文、你建立的关联和划分的部分 | | <code>article_history</code> | 历史 | 各年文本、增删、对应的修正案 | | <code>article_materials</code> | 目的及其他 | 所选年份与条文对应的材料，包括覆盖该条的章节及自定部分 | | <code>article_notes</code> | — | 所选年份在这一条下的笔记，注明方法和来源 | | <code>search</code> | — | 在条文（和允许时的笔记）中检索 | | <code>propose_note</code> | — | 提交候选笔记，等你审阅（仅“协作”） | | <code>list_codes</code> | — | 有哪些法典、是否打开、给了什么权限 |</p>
 <p>Mac 原生版另提供 <code>read_attachment</code>（授权后读取指定附件的文字）、<code>import_text</code>（导入文字材料）和 <code>propose_link</code>（提交关联建议）。后两项需要协作权限。</p>
 <h2>PC&amp;Mac 通用版的 MCP 配置</h2>
-<p>把下面这一项合并到助手的 MCP 设置中，换成自己电脑上法典笔记文件夹的路径。Mac 原生版请用上面的应用内入口。</p>
-<pre><code>{&quot;mcpServers&quot;: {&quot;fadian-notes&quot;: {&quot;command&quot;: &quot;python3&quot;, &quot;args&quot;: [&quot;/你的路径/法典笔记/demo/mcp_server.py&quot;]}}}</code></pre>
-<p>使用支持 MCP 的客户端，按其配置说明填入命令及参数。</p>
+<p>在通用版根目录启动对应法典。Windows 上先运行 <code>py -3 --version</code> 确认 Python 3.9 或更高版本可用，再双击「打开法典笔记.bat」。Mac 上双击「打开法典笔记.command」。保持启动窗口打开。</p>
+<p>在支持本地 stdio 的助手中添加 <code>fadian-notes</code>。以下示例用于采用 <code>mcpServers</code> 格式的助手。Windows 示例假设 <code>打开法典笔记.bat</code> 位于 <code>C:/Fadian/</code>。请根据实际解压位置修改路径，在已有配置中只合并这一个服务。Mac 原生版使用前文的 <code>fadian-mac</code>。</p>
+<p>Windows 示例</p>
+<pre><code>{
+  &quot;mcpServers&quot;: {
+    &quot;fadian-notes&quot;: {
+      &quot;command&quot;: &quot;py&quot;,
+      &quot;args&quot;: [
+        &quot;-3&quot;,
+        &quot;C:/Fadian/demo/mcp_server.py&quot;
+      ]
+    }
+  }
+}</code></pre>
+<p>Mac 通用版示例</p>
+<pre><code>{
+  &quot;mcpServers&quot;: {
+    &quot;fadian-notes&quot;: {
+      &quot;command&quot;: &quot;python3&quot;,
+      &quot;args&quot;: [
+        &quot;/你的路径/demo/mcp_server.py&quot;
+      ]
+    }
+  }
+}</code></pre>
+<p>使用 TOML 的 Codex 用户也可在配置文件中添加以下 Windows 示例。若已有同名服务，请先核对原路径。</p>
+<pre><code>[mcp_servers.fadian-notes]
+command = &quot;py&quot;
+args = [
+  &quot;-3&quot;,
+  &quot;C:/Fadian/demo/mcp_server.py&quot;
+]</code></pre>
+<p>保存后重开助手，按提示授权。通用版提供 8 个 MCP 工具。打开宪法，选「只读」，先关闭笔记和材料读取。让助手只用 <code>fadian-notes</code> 调用 <code>list_codes</code>，核对 <code>constitution</code> 的 <code>open</code> 为 <code>true</code>、<code>access</code> 为「只读」、<code>notesReadable</code> 为 <code>false</code>。再用 <code>read_article</code> 读取 2018 年第三十三条，应能返回四款。</p>
+<p>验证保存时请使用测试书库。切到「协作」，请助手用 <code>propose_note</code> 提交一则附第二款原文摘录的建议。在「AI助手 → 审阅建议」核对摘录并修改，确认收入后重开同一书库，查看第三十三条下是否只增加一则笔记，并保留助手原稿。</p>
 <p>- 要查哪部法典，先在法典笔记中打开它（电脑完整版或教师版应用）；没有打开的法典AI助手查不到。 - 只用 Python 自带的功能，不需要安装别的东西。手机版和网页版不能用。 - AI助手若使用云端模型，它读到的条文和笔记会发送给它的服务商。不想让笔记离开电脑，就不要勾选“允许读取我的笔记”。</p>
 <h2>PC&amp;Mac 通用版的命令行操作</h2>
 <p>在项目根目录运行以下命令。Mac 使用 <code>python3</code>，Windows 可换成 <code>py -3</code>。默认调试版端口为 8765；纯净版为 8766，以页面任务中列出的端口为准。</p>

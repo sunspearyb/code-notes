@@ -49,7 +49,7 @@
 
 [查看更新说明](CHANGELOG.md) · [下载正式版](https://github.com/sunspearyb/code-notes/releases/latest)。在 Assets 中选择适合的文件。升级前请先在旧版逐部导出 JSON，有附件时选择含附件的备份。
 
-苹果电脑请下载 [Mac 原生版 1.2.1](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-mac-1.2.1.zip)。Windows、安卓、单文件离线版和 PC&Mac 通用版请从 [1.1.0 下载页](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0) 选择下表中的文件。
+苹果电脑请下载 [Mac 原生版 1.2.1](https://github.com/sunspearyb/code-notes/releases/tag/v1.2.1)。Windows 上需要接入 AI 助手时，请用 [PC&Mac 通用版 1.1.1](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip)。其他终端安装文件见 [1.1.0 下载页](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0)。
 
 | 设备 | 推荐 | 文件 |
 |---|---|---|
@@ -58,9 +58,21 @@
 | 安卓手机 | Android 7 及以上，内含五部法典 | `fadian-notes-android-1.1.0.apk` |
 | 苹果手机、iPad、鸿蒙 5 以上的华为手机 | 手机网页版 | 下方网址 |
 | 电脑，无需安装，首次即可断网 | 单文件离线版，解压后打开 HTML | `fadian-notes-offline-1.1.0.zip` |
-| 提取 PDF 文字、接入 AI助手、网盘同步 | 电脑网页版（PC&Mac 通用版） | `fadian-notes-pc-mac-1.1.0.zip` |
+| Windows 接入 AI 助手、网盘同步 | PC&Mac 通用版 1.1.1，解压后运行启动文件 | [fadian-notes-source-1.2.1.zip](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip) |
 
 Mac 版、Windows 版是一个应用包含五部法典，点左上角法典名称旁的 ▾ 切换，各法典的笔记分开保存。以前单独安装过民法典版、网络法典版的，见安装说明第五节。安卓版沿用 1.0.0 的签名。先在旧应用中逐部导出 JSON 备份，再直接覆盖安装。卸载会删除本机笔记。
+
+### 从 1.1.0 升级后有哪些变化
+
+Mac 原生版 1.2.1 包含两个中间版本的改动。1.1.1 和 1.2.0 没有单独发布到 GitHub，可直接升级。
+
+| 版本 | 主要变化 |
+|---|---|
+| 1.1.1 | 统一目录和顶栏的搜索规则，保留各自范围。修复附件恢复、刑法第一条条旨误标、分段选择、AI 建议重复、审阅保存和 MCP 查询范围问题。 |
+| 1.2.0 | Mac 原生版加入本机服务、11 个 MCP 工具、分书授权、模型接口、自动检索和建议审阅，补强隐藏笔记保护。 |
+| 1.2.1 | Mac 版内置运行环境，支持六款助手一键配置、通用配置、检测连接和查看在线助手。 |
+
+[逐项更新及旧版注意事项](CHANGELOG.md) · [Windows 接入与核验](各终端安装说明.md)
 
 ### 在 Mac 原生版 1.2.1 接入 AI 助手
 
@@ -113,6 +125,8 @@ Mac 版、Windows 版是一个应用包含五部法典，点左上角法典名�
 
 ## PC&Mac 通用版
 
+**Windows 用户如需接入智能体**，请下载 [1.2.1 纯净源码包](https://github.com/sunspearyb/code-notes/releases/download/v1.2.1/fadian-notes-source-1.2.1.zip)，完整解压后双击根目录的「打开法典笔记.bat」。包内 PC&Mac 通用版显示 1.1.1，包含上述保存修复，使用 `fadian-notes`。Windows 安装版和免安装版均未内置 MCP 服务。原 [1.1.0 通用版](https://github.com/sunspearyb/code-notes/releases/tag/v1.1.0) 在审阅后立即关闭可能来不及保存，请先备份再换用修复版。
+
 ### 打开
 
 - **不装任何软件**：用 Chrome 或 Edge 打开 `demo/法典笔记.html`。可以阅读和写笔记；在“导出同步”中选择本文件夹，笔记会自动写入文件夹中的 `法典笔记数据.json` 和 `法典笔记.md`。
@@ -122,6 +136,10 @@ Mac 版、Windows 版是一个应用包含五部法典，点左上角法典名�
   - 浏览器会打开 `http://127.0.0.1:8766/`。使用期间保持启动窗口打开，关闭窗口即停止。这个网址只在本机使用。
 
 Mac 第一次双击 .command 文件时，系统可能提示无法打开：打开“系统设置 → 隐私与安全性”，在页面下方点“仍要打开”。
+
+### 确认智能体接入
+
+在支持本地 MCP 的助手中添加 `fadian-notes`，指向本文件夹的 `demo/mcp_server.py`。打开宪法，选「只读」，保持笔记和材料读取关闭。请助手先调用 `list_codes`，核对 `constitution` 显示 `open: true`，再用 `read_article` 读取 2018 年宪法第三十三条，应返回四款。确认「协作」和审阅保存的步骤见[安装说明第六节](各终端安装说明.md)。Mac 原生版使用另一项服务 `fadian-mac`。
 
 ### 在几台电脑之间同步
 
@@ -148,7 +166,7 @@ TXT、Markdown、DOCX 可以直接提取文字。PDF 需要可选组件 pypdf：
 
 ## 本版说明
 
-Mac 原生版为 1.2.1，其他安装包为 1.1.0。单文件离线版内置五部法典。手机网页版首次打开需联网，请等页面完整缓存。版本记录见[更新说明](CHANGELOG.md)。
+Mac 原生版为 1.2.1。纯净源码包内的通用版显示 1.1.1。独立 Windows、安卓和单文件离线安装包仍为 1.1.0。手机网页版首次打开需联网，请等页面完整缓存。版本记录见[更新说明](CHANGELOG.md)。
 
 刑法的 140 条拟定条旨尚未逐条审定；部分罪名依据仍为政府网站或法规库转载，36 处中间年份文本缺少独立文本对照。立法法有 5 条旧条文被自动判为删去或并入，跨年对应待人工复核。来源与核对记录见 `新法典/刑法及历次修正案/` 和 `新法典/立法法/`。页面不会自动核验法律的最新状态。
 
